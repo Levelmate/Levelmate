@@ -2,7 +2,7 @@ local addonName = ...
 local L = Levelmate.L
 Levelmate = Levelmate or {}
 Levelmate.name = addonName
-Levelmate.version = "1.1.3"
+Levelmate.version = "1.1.4"
 
 local function Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage(L("|cff66ccffLevelmate|r: ") .. tostring(msg))
@@ -194,7 +194,16 @@ end
 -- Klickbare Questnamen: "|Hlevelmate:q:<id>|h...|h" oeffnet die Quest im Questlog
 local function QLink(id, text)
     if not id then return text end
-    return "|Hlevelmate:q:" .. id .. "|h" .. text .. "|h"
+    -- Symbole (Elite/Dungeon) vor den Link stellen: ein Bild am Anfang des
+    -- Links machte den Questnamen bei Elitequests nicht klickbar.
+    local icons, rest = "", text
+    while true do
+        local a, b = rest:match("^(%s*|T.-|t%s*)(.*)$")
+        if not a then break end
+        icons, rest = icons .. a, b
+    end
+    if rest == "" then return text end
+    return icons .. "|Hlevelmate:q:" .. id .. "|h" .. rest .. "|h"
 end
 local function OpenQuest(id)
     id = tonumber(id)
@@ -626,6 +635,7 @@ function panel.CardBar(i)
 end
 panel.cardProgress = { on = false }   -- Kompatibilitaet (Layout fragt .on)
 panel.cardExtra = Text("GameFontHighlightSmall", panel.card, CARD_TEXT_W)
+local ObjectivesToList
 -- Alle Questziele eines Erledigen-Schritts aus dem Questlog: { {have, need, text, done}, ... }
 local function StepProgressList(act)
     if not (act and act.kind == "DO" and act.c and act.c.q) then return nil end
@@ -634,8 +644,11 @@ local function StepProgressList(act)
         for _, x in ipairs(Levelmate.Quests.GetList() or {}) do if x.questID == act.c.q.id then lq = x; break end end
     end
     if not lq then return nil end
+    return ObjectivesToList(lq.objectives)
+end
+ObjectivesToList = function(objs)
     local list = {}
-    for _, o in ipairs(lq.objectives or {}) do
+    for _, o in ipairs(objs or {}) do
         local txt = Levelmate.Quests.ShowText and Levelmate.Quests.ShowText(o) or (o.text or "")
         if (o.need or 0) > 0 then
             list[#list + 1] = { have = o.have or 0, need = o.need, text = txt, done = o.done }
@@ -1836,7 +1849,7 @@ local function RatingText(act, plan)
         label = label .. "  |cff888888·|r  "
     end
     local mob = c.mobXP or 0
-    if mob >= 50 then est = est .. string.format(L(" + ≈%d Gegner"), math.floor(mob / 10 + 0.5) * 10) end
+    if mob >= 50 then est = est .. string.format(L(" + ≈%d Gegner-XP"), math.floor(mob / 10 + 0.5) * 10) end
     local mins = (rate > 0) and ((c.xp + mob) / rate) or nil
     if mins then
         return string.format(L("%s≈%d XP%s · ~%d min"), label, math.floor(c.xp), est, math.max(1, math.floor(mins + 0.5)))
@@ -1849,9 +1862,16 @@ local function SetCard(title, detail, act, plan, rgb, noSplit)
     SetCardIcons(nil)   -- Schritt-Symbole erst wieder zeigen, wenn sie zu diesem Schritt passen
     local label, name = nil, title or ""
     if not noSplit then
-        local plain = StripColors(name)
-        local l, n = plain:match("^(.-):%s+(.*)$")
-        if l and #l <= 22 then label, name = l, n end
+        -- Elite-/Dungeon-Symbole stehen vor "Erledigen: ..." - erst abtrennen, sonst
+        -- war der Text zu lang fuer die Art-Zeile und der Questname nicht klickbar
+        local icons, rest = "", StripColors(name)
+        while true do
+            local a, b = rest:match("^(%s*|T.-|t%s*)(.*)$")
+            if not a then break end
+            icons, rest = icons .. a, b
+        end
+        local l, n = rest:match("^(.-):%s+(.*)$")
+        if l and #l <= 22 then label, name = l, icons .. n end
     end
     rgb = rgb or (act and RGBOf(act)) or { 1, 0.82, 0 }
     if label then
@@ -2484,6 +2504,36 @@ function Levelmate.Busy()
     if now - (Levelmate._combatEndAt or -100) < 4 then return true end
     return false
 end
+-- Fortschrittsbalken der Karte sofort nachziehen (auch im Kampf): nur die
+-- Zahlen frisch aus dem Questlog lesen, ohne neu zu planen.
+local function UpdateBarsLive()
+    if not panel:IsShown() or not panel.cardProgress.on then return end
+    local act = currentAction
+    if not (act and act.kind == "DO" and act.c and act.c.q) then return end
+    local RO = Levelmate.Quests.ReadObjectives
+    local list = RO and ObjectivesToList(RO(act.c.q.id))
+    if not list or math.min(#list, 4) ~= (panel.cardProgress.n or 0) then return end
+    for i = 1, panel.cardProgress.n do
+        local o, bar = list[i], panel.cardBars and panel.cardBars[i]
+        if bar then
+            bar:SetValue(math.min(1, (o.have or 0) / math.max(1, o.need)))
+            if o.done then bar:SetStatusBarColor(0.3, 0.85, 0.3, 0.9) else bar:SetStatusBarColor(0.25, 0.6, 0.95, 0.9) end
+            bar.text:SetText(o.text ~= "" and o.text or string.format("%d / %d", o.have, o.need))
+        end
+    end
+end
+Levelmate.UpdateBarsLive = UpdateBarsLive
+do
+    local lf, lpend = CreateFrame("Frame"), false
+    for _, e in ipairs({ "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED" }) do pcall(lf.RegisterEvent, lf, e) end
+    lf:SetScript("OnEvent", function(_, ev, unit)
+        if ev == "UNIT_QUEST_LOG_CHANGED" and unit ~= "player" then return end
+        if lpend then return end
+        lpend = true
+        local function Go() lpend = false; pcall(UpdateBarsLive) end
+        if C_Timer and C_Timer.After then C_Timer.After(0.1, Go) else Go() end
+    end)
+end
 function Levelmate.RequestRefresh(now, delay)
     if not panel:IsShown() then return end
     -- Im Kampf gar nicht neu planen (jeder Treffer/Kill loest Updates aus und die
@@ -2553,9 +2603,12 @@ local function SkipCurrent(perm)
         -- "Jetzt hin" aus dem Dungeon-Fenster fuer diesen Dungeon aufheben, sonst bleibt er oben
         local go = CharDB().dungeonGo
         if go and act.group.area and Levelmate.DB.SameDungeon(go.area, act.group.area) then CharDB().dungeonGo = nil end
+        local ids = {}
         for _, dc in ipairs(act.group.list) do
-            Levelmate.Smart.SetDeferred(dc.q.id, true, perm); table.insert(CharDB().skipStack, dc.q.id)
+            Levelmate.Smart.SetDeferred(dc.q.id, true, perm); ids[#ids + 1] = dc.q.id
         end
+        -- ein Eintrag fuer den ganzen Dungeon: der Zurueck-Pfeil holt alle Quests zusammen zurueck
+        if #ids > 0 then table.insert(CharDB().skipStack, ids) end
         Print(L("Dungeon übersprungen: ") .. (act.group.name or "?")
             .. (perm and L(" – kommt nicht mehr in die Route.") or L(" – kommt nach einem halben Level wieder.")))
     end
@@ -2571,10 +2624,37 @@ panel.backButton:SetScript("OnClick", function()
         Refresh()
         return
     end
-    local id = table.remove(stack)
-    if id then
-        Levelmate.Smart.SetDeferred(id, false)
-        Print(L("Wieder aufgenommen: Quest ") .. id)
+    -- Eintraege, die inzwischen von selbst wiedergekommen sind (halbes Level, Abgabe,
+    -- /lm ausgelassen), ueberspringen - sonst tat der Pfeil scheinbar nichts.
+    local S = Levelmate.Smart
+    local ids
+    while #stack > 0 and not ids do
+        local e = table.remove(stack)
+        local list = type(e) == "table" and e or { e }
+        local live = {}
+        for _, id in ipairs(list) do if S.IsDeferredID(id) then live[#live + 1] = id end end
+        if #live > 0 then ids = live end
+    end
+    if not ids then
+        local id = S.NewestDeferred and S.NewestDeferred()
+        if id then ids = { id } end
+    end
+    if ids then
+        local names = {}
+        for _, id in ipairs(ids) do
+            S.SetDeferred(id, false)
+            local q = Levelmate.DB.Quest(id)
+            names[#names + 1] = (q and q.name) or (L("Quest ") .. id)
+        end
+        -- Einzelne Quest: gleich als naechster Schritt (wie /lm zuerst)
+        if #ids == 1 then
+            local P = Levelmate.Planner
+            P.forceQuest, P.forceAccept = ids[1], nil
+            Print(L("Wieder aufgenommen: ") .. names[1] .. L(" – kommt jetzt als Nächstes."))
+        else
+            Print(L("Wieder aufgenommen: ") .. table.concat(names, ", "))
+        end
+        if Levelmate.InvalidatePreview then Levelmate.InvalidatePreview() end
     else
         Print(L("Nichts zum Zurücknehmen."))
     end

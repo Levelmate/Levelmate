@@ -60,6 +60,7 @@ function B.Status(itemID, log)
         DB.BuildItemIndex(function()
             if B.SoonBags then B.SoonBags() end
             if B.RefreshBaganator then B.RefreshBaganator() end
+            if B.RefreshBagnon then B.RefreshBagnon() end
         end)
         return nil
     end
@@ -105,7 +106,45 @@ function B.Junk()
     return out
 end
 
+-- Ueberblick ueber alle Quest-Gegenstaende (auch zur Fehlersuche)
+local function Summary()
+    local CC = C_Container
+    local numSlots = (CC and CC.GetContainerNumSlots) or GetContainerNumSlots
+    local n = { need = 0, starts = 0, maybe = 0, junk = 0, none = 0 }
+    if not numSlots then return n end
+    local log = InLog()
+    for bag = 0, 4 do
+        for slot = 1, (numSlots(bag) or 0) do
+            local id
+            if CC and CC.GetContainerItemInfo then
+                local info = CC.GetContainerItemInfo(bag, slot)
+                id = info and info.itemID
+            elseif GetContainerItemID then
+                id = GetContainerItemID(bag, slot)
+            end
+            if id then
+                local _, _, _, _, _, classID = (C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant)(id)
+                if classID == 12 then
+                    local ok, st = pcall(B.Status, id, log)
+                    st = ok and st or "none"
+                    n[st] = (n[st] or 0) + 1
+                end
+            end
+        end
+    end
+    return n
+end
+
 function B.Command()
+    local DB = Levelmate.DB
+    if DB.ItemIndexReady and not DB.ItemIndexReady() then
+        Print(L("Quest-Gegenstände werden noch eingelesen – bitte gleich nochmal versuchen."))
+        DB.BuildItemIndex(function() if B.SoonBags then B.SoonBags() end end)
+        return
+    end
+    local n = Summary()
+    Print(string.format(L("Quest-Gegenstände: %d gebraucht, %d starten eine Quest, %d noch offen, %d kann weg, %d ohne Daten."),
+        n.need, n.starts, n.maybe, n.junk, n.none))
     local list = B.Junk()
     if #list == 0 then
         Print(L("Keine überflüssigen Quest-Gegenstände in deinen Taschen."))
@@ -264,6 +303,7 @@ end
 fb:SetScript("OnEvent", SoonBags)
 if hooksecurefunc then
     if ContainerFrame_Update then pcall(hooksecurefunc, "ContainerFrame_Update", SoonBags) end
+    if ToggleAllBags then pcall(hooksecurefunc, "ToggleAllBags", SoonBags) end
     if ToggleBag then pcall(hooksecurefunc, "ToggleBag", SoonBags) end
     if OpenAllBags then pcall(hooksecurefunc, "OpenAllBags", SoonBags) end
     if ToggleBackpack then pcall(hooksecurefunc, "ToggleBackpack", SoonBags) end
@@ -271,6 +311,16 @@ end
 for i = 1, 13 do
     local f = _G["ContainerFrame" .. i]
     if f and f.HookScript then pcall(f.HookScript, f, "OnShow", SoonBags) end
+end
+-- Kombinierter Rucksack (neuere Clients): beim Oeffnen und nach jedem Neuaufbau
+do
+    local comb = rawget(_G, "ContainerFrameCombinedBags")
+    if comb and comb.HookScript then pcall(comb.HookScript, comb, "OnShow", SoonBags) end
+    if comb and hooksecurefunc then
+        for _, m in ipairs({ "UpdateItems", "UpdateItemSlots", "Update" }) do
+            if type(comb[m]) == "function" then pcall(hooksecurefunc, comb, m, SoonBags) end
+        end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -321,3 +371,81 @@ local fl = CreateFrame("Frame")
 pcall(fl.RegisterEvent, fl, "ADDON_LOADED")
 pcall(fl.RegisterEvent, fl, "PLAYER_LOGIN")
 fl:SetScript("OnEvent", function() RegisterBaganator() end)
+
+---------------------------------------------------------------------------
+-- Bagnon: in die Aktualisierung der Bagnon-Knoepfe einhaengen (wie andere
+-- Bagnon-Plugins). Vorsichtig: Fehlt etwas, passiert einfach nichts.
+---------------------------------------------------------------------------
+local bagnonButtons = setmetatable({}, { __mode = "k" })
+local bagnonDone = false
+local function MarkBagnon(btn)
+    if not (btn and btn.IsShown) then return end
+    bagnonButtons[btn] = true
+    local bag = (btn.GetBag and btn:GetBag()) or rawget(btn, "bag")
+    local slot = btn.GetID and btn:GetID()
+    local info = rawget(btn, "info")
+    local cached = type(info) == "table" and info.cached
+    if not cached and btn.IsCached then
+        local ok, c = pcall(btn.IsCached, btn)
+        cached = ok and c
+    end
+    local id = type(info) == "table" and (info.itemID or info.id) or nil
+    if not id and type(bag) == "number" and bag >= 0 and bag <= 4 and slot then id = ItemAt(bag, slot) end
+    local st
+    if id and not cached and not (Levelmate_DB and Levelmate_DB.bagHint == false) then
+        local ok, s = pcall(B.Status, id)
+        st = ok and s or nil
+    end
+    local icon = st and ICONS[st]
+    if icon then
+        local o = Overlay(btn)
+        o:SetTexture(icon.tex)
+        o:SetSize(icon.size, icon.size)
+        if o.SetDesaturated then o:SetDesaturated(icon.grey and true or false) end
+        o:SetAlpha(icon.grey and 0.7 or 1)
+        o:Show()
+    elseif overlays[btn] then
+        overlays[btn]:Hide()
+    end
+end
+local function HookBagnon()
+    if bagnonDone or not hooksecurefunc then return end
+    local roots = { rawget(_G, "Bagnon"), rawget(_G, "BagBrother") }
+    for _, root in ipairs(roots) do
+        if type(root) == "table" then
+            for _, key in ipairs({ "Item", "ItemSlot" }) do
+                local proto = rawget(root, key) or root[key]
+                if type(proto) == "table" and type(proto.Update) == "function" then
+                    if pcall(hooksecurefunc, proto, "Update", function(btn) pcall(MarkBagnon, btn) end) then
+                        bagnonDone = true
+                    end
+                end
+            end
+        end
+    end
+    if bagnonDone then
+        -- Questlog geaendert oder Daten fertig eingelesen: sichtbare Bagnon-Knoepfe neu markieren
+        local pend = false
+        local function Soon()
+            if pend then return end
+            pend = true
+            local function Go()
+                pend = false
+                for btn in pairs(bagnonButtons) do
+                    if btn:IsShown() then pcall(MarkBagnon, btn) end
+                end
+            end
+            if C_Timer and C_Timer.After then C_Timer.After(1, Go) else Go() end
+        end
+        B.RefreshBagnon = Soon
+        local fr = CreateFrame("Frame")
+        for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_TURNED_IN" }) do pcall(fr.RegisterEvent, fr, e) end
+        fr:SetScript("OnEvent", Soon)
+    end
+end
+B.UsingBagnon = function() return bagnonDone end
+HookBagnon()
+local fn = CreateFrame("Frame")
+pcall(fn.RegisterEvent, fn, "ADDON_LOADED")
+pcall(fn.RegisterEvent, fn, "PLAYER_LOGIN")
+fn:SetScript("OnEvent", function() HookBagnon() end)

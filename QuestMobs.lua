@@ -1,38 +1,83 @@
 -- Levelmate: Questgegner an den Namensplaketten markieren
 -- Gegner, die du fuer eine Quest in deinem Log noch brauchst, bekommen ein
--- kleines Symbol mit dem Fortschritt (z. B. 3/8) ueber der Namensplakette.
+-- kleines Symbol mit dem Fortschritt (z. B. 3/8) ueber der Namensplakette:
+-- Schwert = toeten, Rucksack = droppt ein Quest-Item. Hoechstens zwei Ziele je Gegner.
 
 Levelmate = Levelmate or {}
 local QM = {}
 Levelmate.QuestMobs = QM
 
-local needed = {}       -- [Gegnername] = "3/8" (oder "" ohne Zaehler)
+local needed = {}       -- [Gegnername] = { {kind = "kill"|"loot", text = "3/8"}, ... } (max. 2)
 local marks = {}        -- [Namensplakette] = Symbol-Frame
+
+local ICON = {
+    kill = "Interface\\CURSOR\\Attack",
+    loot = "Interface\\Buttons\\Button-Backpack-Up",
+}
 
 local function Enabled() return not (Levelmate_DB and Levelmate_DB.questPlates == false) end
 
 local function Rebuild()
     needed = {}
     if not Enabled() then return end
-    local Q, MobNames = Levelmate.Quests, Levelmate._MobNames
-    if not (Q and Q.GetList and MobNames) then return end
+    local Q, Targets = Levelmate.Quests, Levelmate._MobTargets
+    if not (Q and Q.GetList and Targets) then return end
     for _, lq in ipairs(Q.GetList() or {}) do
-        if lq.status ~= Q.STATUS_READY then
-            local ok, mobs = pcall(MobNames, lq.questID)
-            for mob, keyword in pairs(ok and mobs or {}) do
-                -- passendes, noch offenes Ziel suchen (Gegnername oder Gegenstand)
-                local hit
-                for _, o in ipairs(lq.objectives or {}) do
-                    local text = o.text or ""
-                    if not o.done and keyword and text:find(keyword, 1, true) then
-                        hit = (o.need and o.need > 1) and string.format("%d/%d", o.have or 0, o.need) or ""
-                        break
+        if lq.status ~= Q.STATUS_READY and lq.questID then
+            local ok, mobs = pcall(Targets, lq.questID)
+            if ok and mobs then
+                -- Ziele frisch aus dem Spiel (der Questlog-Speicher wird im Kampf nicht erneuert)
+                local objs = (Q.ReadObjectives and Q.ReadObjectives(lq.questID)) or lq.objectives or {}
+                for mob, list in pairs(mobs) do
+                    for _, t in ipairs(list) do
+                        for i, o in ipairs(objs) do
+                            local text = o.text or ""
+                            if not o.done and text:find(t.key, 1, true) then
+                                local l = needed[mob]
+                                if not l then l = {}; needed[mob] = l end
+                                local id = lq.questID .. ":" .. i
+                                -- Art aus dem Spiel selbst (item/monster), sonst aus den Questdaten
+                                local kind = (o.type == "item" and "loot") or (o.type == "monster" and "kill") or t.kind
+                                local txt = (o.need and o.need > 1) and string.format("%d/%d", o.have or 0, o.need) or ""
+                                -- doppelt: dasselbe Ziel, oder gleiches Ziel aus einer zweiten Quest
+                                -- (gleiche Art, gleiches Wort, gleicher Stand) nur einmal zeigen
+                                local dup = false
+                                for _, e in ipairs(l) do
+                                    if e.id == id or (e.kind == kind and e.key == t.key and e.text == txt) then dup = true end
+                                end
+                                if not dup then
+                                    l[#l + 1] = { id = id, kind = kind, key = t.key, text = txt }
+                                end
+                                break
+                            end
+                        end
                     end
                 end
-                if hit and (not needed[mob] or needed[mob] == "") then needed[mob] = hit end
             end
         end
     end
+    -- Toeten vor Sammeln, hoechstens zwei Eintraege je Gegner
+    for _, l in pairs(needed) do
+        table.sort(l, function(x, y)
+            if x.kind ~= y.kind then return x.kind == "kill" end
+            return x.id < y.id
+        end)
+        for i = #l, 3, -1 do l[i] = nil end
+    end
+end
+
+local function Slot(m, i)
+    local s = m.slots[i]
+    if not s then
+        local t = m:CreateTexture(nil, "OVERLAY")
+        t:SetSize(14, 14)
+        local fs = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        fs:SetTextColor(1, 0.82, 0)
+        fs:SetPoint("LEFT", t, "RIGHT", 1, 0)
+        s = { icon = t, text = fs }
+        m.slots[i] = s
+    end
+    return s
 end
 
 local function Mark(plate)
@@ -41,17 +86,33 @@ local function Mark(plate)
         m = CreateFrame("Frame", nil, plate)
         m:SetSize(16, 16)
         m:SetPoint("BOTTOM", plate, "TOP", 0, -2)
-        local t = m:CreateTexture(nil, "OVERLAY")
-        t:SetTexture("Interface\\GossipFrame\\ActiveQuestIcon")
-        t:SetAllPoints()
-        m.icon = t
-        local fs = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        fs:SetPoint("LEFT", m, "RIGHT", 1, 0)
-        fs:SetTextColor(1, 0.82, 0)
-        m.text = fs
+        m.slots = {}
         marks[plate] = m
     end
     return m
+end
+
+local function Layout(m, list)
+    local x = 0
+    local widths = {}
+    for i, e in ipairs(list) do
+        local s = Slot(m, i)
+        s.icon:SetTexture(ICON[e.kind] or ICON.kill)
+        s.text:SetText(e.text)
+        local w = 14 + ((e.text ~= "") and (1 + (s.text:GetStringWidth() or 20)) or 0)
+        widths[i] = w
+        x = x + w + ((i > 1) and 6 or 0)
+    end
+    -- mittig ueber der Plakette
+    local left = -x / 2
+    for i = 1, #list do
+        local s = m.slots[i]
+        s.icon:ClearAllPoints()
+        s.icon:SetPoint("LEFT", m, "CENTER", left, 0)
+        s.icon:Show(); s.text:Show()
+        left = left + widths[i] + 6
+    end
+    for i = #list + 1, #m.slots do m.slots[i].icon:Hide(); m.slots[i].text:Hide() end
 end
 
 local function UpdateUnit(unit)
@@ -60,11 +121,12 @@ local function UpdateUnit(unit)
     if not plate then return end
     local name = UnitName(unit)
     local need = Enabled() and name and needed[name]
+    if need and #need == 0 then need = nil end
     local show = need and not UnitIsPlayer(unit) and not UnitIsDead(unit)
         and (UnitCanAttack and UnitCanAttack("player", unit))
     if show then
         local m = Mark(plate)
-        m.text:SetText(need)
+        Layout(m, need)
         m:Show()
     elseif marks[plate] then
         marks[plate]:Hide()
@@ -97,6 +159,6 @@ f:SetScript("OnEvent", function(_, event, unit)
         if pending then return end
         pending = true
         local function Go() pending = false; QM.Refresh() end
-        if C_Timer and C_Timer.After then C_Timer.After(0.5, Go) else Go() end
+        if C_Timer and C_Timer.After then C_Timer.After(0.2, Go) else Go() end
     end
 end)

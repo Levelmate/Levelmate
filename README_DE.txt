@@ -38,9 +38,10 @@ Das Fenster
 Helfer (Einstellungen → Komfort)
 - Beste Questbelohnung: ein goldener Rahmen markiert die beste Belohnung für
   deine Klasse (nutzt GearQuest Forever, falls installiert).
-- Questgegner bekommen an der Namensplakette ein Symbol mit Fortschritt (z. B. 3/8).
+- Questgegner bekommen an der Namensplakette ein Symbol mit Fortschritt: Schwert = töten,
+  Rucksack = droppt ein Quest-Item (z. B. 3/8, bis zu zwei Ziele nebeneinander).
 - Quest-Gegenstände in den Taschen: Haken = gebraucht, ! = startet eine Quest,
-  ? = Quest noch offen, X = kann weg (Blizzard-Taschen und Baganator).
+  ? = Quest noch offen, X = kann weg (Blizzard-Taschen, Baganator und Bagnon).
 - Gasthaus-Tipp, wenn du außerhalb eines Gasthauses ausloggst.
 - Optional (standardmäßig aus): Route-Quests automatisch annehmen, fertige Quests
   abgeben, graue Gegenstände verkaufen, reparieren. Shift halten = einmal nicht.

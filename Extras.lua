@@ -290,6 +290,49 @@ end
 
 Levelmate._MobNames = MobNames
 
+-- Wie MobNames, aber mit allen Zielen je Gegner und ihrer Art:
+-- { [Gegnername] = { {key = Suchwort, kind = "kill"|"loot"}, ... } }
+local mobTargetCache = {}
+local function MobTargets(questID)
+    local c = mobTargetCache[questID]
+    if c ~= nil then return c or nil end
+    local DBm = Levelmate.DB
+    local q = DBm.Quest(questID)
+    local obj = q and q.objectives
+    c = {}
+    local function Add(mob, key, kind)
+        local l = c[mob]
+        if not l then l = {}; c[mob] = l end
+        for _, e in ipairs(l) do if e.key == key then return end end
+        l[#l + 1] = { key = key, kind = kind }
+    end
+    if obj then
+        for _, e in ipairs(obj[1] or {}) do
+            local n = DBm.Npc(type(e) == "table" and e[1] or e)
+            if n and n.name then Add(n.name, n.name, "kill") end
+        end
+        for _, e in ipairs(obj[3] or {}) do
+            local itemId = type(e) == "table" and e[1] or e
+            local iname = DBm.ItemName and DBm.ItemName(itemId)
+            local ok, src = pcall(DBm.ItemSources, itemId)
+            local cnt = 0
+            for _, sx in ipairs(ok and src or {}) do if sx.kind == "npc" then cnt = cnt + 1 end end
+            if iname and cnt > 0 and cnt <= 12 then
+                for _, sx in ipairs(src) do
+                    if sx.kind == "npc" then
+                        local n = DBm.Npc(sx.id)
+                        if n and n.name then Add(n.name, iname, "loot") end
+                    end
+                end
+            end
+        end
+    end
+    if not next(c) then c = false end
+    mobTargetCache[questID] = c
+    return c or nil
+end
+Levelmate._MobTargets = MobTargets
+
 local function TooltipLine(tt)
     if DB().npcTooltip == false then return end
     if Levelmate.InCombat and Levelmate.InCombat() then return end
@@ -342,18 +385,26 @@ local function TooltipLine(tt)
         for _, lq in ipairs(list) do
             if added >= 4 then break end
             if lq.questID and not shownQ[lq.questID] and lq.status ~= "READY" then
-                local names = MobNames(lq.questID)
-                local key = names and names[name]
-                if key then
-                    local o
-                    for _, x in ipairs(lq.objectives or {}) do
-                        if x.text and x.text:find(key, 1, true) then o = x; break end
+                local targets = MobTargets(lq.questID)
+                local mine = targets and targets[name]
+                if mine then
+                    local RO = Levelmate.Quests.ReadObjectives
+                    local objs = (RO and RO(lq.questID)) or lq.objectives or {}
+                    local parts = {}
+                    for _, t in ipairs(mine) do
+                        for _, x in ipairs(objs) do
+                            if not x.done and x.text and x.text:find(t.key, 1, true) then
+                                local cnt = (x.need or 0) > 1 and string.format(" %d/%d", x.have or 0, x.need) or ""
+                                local kind = (x.type == "item" and "loot") or (x.type == "monster" and "kill") or t.kind
+                                parts[#parts + 1] = (kind == "loot" and t.key or L("töten")) .. cnt
+                                break
+                            end
+                        end
                     end
-                    local prog = (o and (o.need or 0) > 0) and string.format(" (%d/%d)", o.have or 0, o.need) or ""
-                    if not (o and o.done) then
+                    if #parts > 0 then
                         local q = DBm.Quest(lq.questID)
                         if added == 0 then tt:AddLine(" ") end
-                        tt:AddLine(string.format(L("Levelmate: für %s%s"), (q and q.name) or "?", prog), GOLD[1], GOLD[2], GOLD[3], true)
+                        tt:AddLine(string.format(L("Levelmate: %s – %s"), (q and q.name) or "?", table.concat(parts, ", ")), GOLD[1], GOLD[2], GOLD[3], true)
                         added = added + 1
                         shownQ[lq.questID] = true
                     end

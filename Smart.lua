@@ -257,6 +257,21 @@ function Levelmate.Smart.ToggleDefer(q)
     return d[id] ~= nil
 end
 
+-- Ist diese Quest-ID gerade zurueckgestellt/uebersprungen?
+function Levelmate.Smart.IsDeferredID(id) return id ~= nil and Deferred()[id] ~= nil end
+-- Zuletzt zurueckgestellte Quest ("Spaeter" vor "Ueberspringen"), fuer den Zurueck-Pfeil
+function Levelmate.Smart.NewestDeferred()
+    local best, bp, bperm
+    for id, v in pairs(Deferred()) do
+        if type(v) == "table" then
+            local perm = v.perm and true or false
+            local p = v.p or 0
+            if not best or (bperm and not perm) or (perm == bperm and p > bp) then best, bp, bperm = id, p, perm end
+        end
+    end
+    return best
+end
+
 function Levelmate.Smart.IsDeferred(q)
     local id = q and q.questID
     return id ~= nil and Deferred()[id] ~= nil

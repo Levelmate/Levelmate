@@ -1,3 +1,34 @@
+Levelmate 1.1.4
+===============
+
+Wichtig: Nach dem Update WoW einmal komplett neu starten (/reload reicht nicht).
+
+Neu
+- Questgegner an den Namensplaketten: Schwert = töten, Rucksack = droppt ein Quest-Item, jeweils
+  mit Zähler. Zählt ein Gegner für zwei Ziele (z. B. töten 7/10 und Fell 2/15), stehen beide
+  nebeneinander. Volle Ziele verschwinden sofort, auch im Kampf. Der Tooltip des Gegners nennt
+  alle offenen Ziele.
+- Quest-Gegenstände in den Taschen: Symbole jetzt auch in Bagnon.
+- /lm taschen zeigt einen Überblick: wie viele Quest-Gegenstände gebraucht werden, eine Quest
+  starten, noch offen sind, weg können oder ohne Daten sind.
+
+Behoben
+- Karte: "+ ≈3720 Gegner" heißt jetzt "+ ≈3720 Gegner-XP" – gemeint ist die XP, die du unterwegs
+  durch Gegner bekommst.
+- Reparieren/Graues verkaufen: Der Betrag im Chat stand als nackte Zahl da (z. B. "349").
+  Jetzt steht dort "3 Silber 49 Kupfer".
+- Zurück-Pfeil: tat manchmal scheinbar nichts. Er holte eine Quest zurück, die längst von selbst
+  wieder da war (nach einem halben Level oder schon abgegeben). Jetzt holt er immer die letzte
+  Quest, die wirklich noch zurückgestellt ist – bei einem Dungeon alle seine Quests auf einmal –
+  und nennt sie beim Namen. Eine einzelne zurückgeholte Quest kommt direkt als nächster Schritt.
+- Elite- und Dungeonquests: Der Questname auf der Karte war nicht anklickbar (Questlog/Karte
+  öffneten sich nicht), und die Art-Zeile ("Erledigen" mit Gebiet) fehlte. Behoben.
+- Blizzard-Taschen (kombinierter Rucksack): Die Symbole erschienen erst, wenn sich etwas in den
+  Taschen änderte – jetzt sofort beim Öffnen.
+- Fortschritt auf der Karte (z. B. 6/15) zählt jetzt bei jedem Kill sofort mit, auch mitten im
+  Kampf. Bisher sprang die Zahl erst nach dem Kampf.
+- Bagnon: Symbole erscheinen direkt nach dem Einloggen, sobald die Questdaten eingelesen sind.
+
 Levelmate 1.1.3
 ===============
 

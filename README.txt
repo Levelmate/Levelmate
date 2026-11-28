@@ -39,9 +39,10 @@ The window
 Helpers (Settings → Comfort)
 - Best quest reward: a golden frame marks the best reward for your class
   (uses GearQuest Forever if installed).
-- Quest enemies get an icon with your progress (e.g. 3/8) on their nameplates.
+- Quest enemies get icons with your progress on their nameplates: sword = kill,
+  backpack = drops a quest item (e.g. 3/8, up to two objectives side by side).
 - Quest items in your bags: check = needed, ! = starts a quest, ? = quest
-  still open, X = can go (Blizzard bags and Baganator).
+  still open, X = can go (Blizzard bags, Baganator and Bagnon).
 - Inn tip when you log out outside an inn.
 - Optional (off by default): accept route quests and turn in finished quests
   automatically, sell grey items, repair. Hold Shift to skip once.

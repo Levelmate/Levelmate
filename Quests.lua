@@ -190,6 +190,8 @@ end
 
 -- Liefert die zuletzt eingelesene Liste (gleiche Tabelle fuer alle Anzeigen).
 function Q.GetList() return snapshot.list end
+-- Ziele einer Quest frisch aus dem Spiel (fuer die Live-Balken im Kampf)
+function Q.ReadObjectives(questID) return ReadObjectives(questID) end
 
 -- Sucht eine Quest im aktuellen Questlog: zuerst per Quest-ID, sonst per Titel.
 function Q.Find(questID, title)

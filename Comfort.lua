@@ -10,6 +10,19 @@ local L = Levelmate.L or function(s) return s end
 local C = {}
 Levelmate.Comfort = C
 
+-- Geldbetrag als Text, z. B. 349 Kupfer -> "3 Silber 49 Kupfer" (eingefaerbt).
+-- Eigene Schreibweise: Die Muenz-Symbole des Spiels erschienen im Chat nicht.
+local function Coins(copper)
+    copper = math.floor(tonumber(copper) or 0)
+    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+    local parts = {}
+    if g > 0 then parts[#parts + 1] = "|cffffd700" .. g .. " " .. L("Gold") .. "|r" end
+    if s > 0 then parts[#parts + 1] = "|cffc7c7cf" .. s .. " " .. L("Silber") .. "|r" end
+    if c > 0 or #parts == 0 then parts[#parts + 1] = "|cffeda55f" .. c .. " " .. L("Kupfer") .. "|r" end
+    return table.concat(parts, " ")
+end
+Levelmate.Coins = Coins
+
 local function DB() return Levelmate_DB or {} end
 local function On(key) return DB()[key] == true end
 local function Held() return IsShiftKeyDown and IsShiftKeyDown() end
@@ -149,7 +162,7 @@ local function SellGrey()
         end
     end
     if n > 0 then
-        local money = GetCoinTextureString and GetCoinTextureString(total) or tostring(total)
+        local money = Coins(total)
         Print(string.format(L("%d graue Gegenstände verkauft für %s."), n, money))
     end
 end
@@ -163,7 +176,7 @@ local function Repair()
         return
     end
     RepairAllItems()
-    local money = GetCoinTextureString and GetCoinTextureString(cost) or tostring(cost)
+    local money = Coins(cost)
     Print(string.format(L("Ausrüstung repariert für %s."), money))
 end
 
