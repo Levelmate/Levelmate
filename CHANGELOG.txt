@@ -1,3 +1,15 @@
+Levelmate 1.1.5
+===============
+
+Behoben
+- Quest-XP: Bei Quests, für die QuestieDB keine XP kennt (vor allem neue Forever-Quests wie
+  "Uralter Götze der Gurubashi"), stand nur eine Schätzung da (z. B. 2350 statt 8000 XP).
+  Levelmate übernimmt jetzt die echte XP vom Spiel, sobald du das Annahme-Fenster siehst oder
+  die Quest im Log hast, und merkt sie sich.
+- Lua-Fehler "attempted to index a table that cannot be indexed with secret keys" an den
+  Namensplaketten (QuestMobs.lua): Das Spiel gibt Gegnernamen teils als geschützten Wert heraus.
+  Levelmate erkennt den Gegner dann über seine NPC-ID und wirft keinen Fehler mehr.
+
 Levelmate 1.1.4
 ===============
 

@@ -457,3 +457,21 @@ function Levelmate.Smart.Pace()
     if sec < PACE_MIN_SECONDS or xp <= 0 then return nil, sec end
     return xp / (sec / 60), sec
 end
+
+-- Quest-XP aus dem Annahme-Fenster merken: Fuer Quests ohne XP-Angabe in
+-- QuestieDB (z. B. Forever-Quests) war die Zahl bis zur Abgabe nur geschaetzt.
+do
+    local f = CreateFrame("Frame")
+    pcall(f.RegisterEvent, f, "QUEST_DETAIL")
+    f:SetScript("OnEvent", function()
+        local id = GetQuestID and GetQuestID()
+        local xp = GetRewardXP and GetRewardXP()
+        local DB = Levelmate.DB
+        if id and id > 0 and type(xp) == "number" and xp > 0 and DB and DB.LearnXP then
+            local q = DB.Quest(id)
+            local was = q and q.xpSource
+            pcall(DB.LearnXP, id, xp, UnitLevel and UnitLevel("player"))
+            if was == "geschätzt" and Levelmate.InvalidatePreview then Levelmate.InvalidatePreview() end
+        end
+    end)
+end

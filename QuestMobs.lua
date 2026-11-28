@@ -115,15 +115,40 @@ local function Layout(m, list)
     for i = #list + 1, #m.slots do m.slots[i].icon:Hide(); m.slots[i].text:Hide() end
 end
 
+-- Gegnername sicher lesen: Das Spiel liefert Namen teils als "geheimen Wert"
+-- (z. B. in Instanzen oder im Kampf). Damit darf kein Addon rechnen oder eine
+-- Tabelle nachschlagen - sonst Lua-Fehler. Dann ueber die NPC-ID gehen.
+local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) end
+local function SafeUnitName(unit)
+    local ok, name = pcall(UnitName, unit)
+    if ok and type(name) == "string" and not Secret(name) then return name end
+    local ok2, guid = pcall(UnitGUID, unit)
+    if ok2 and type(guid) == "string" and not Secret(guid) then
+        local id = tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
+        local n = id and Levelmate.DB and Levelmate.DB.Npc(id)
+        if n and n.name then return n.name end
+    end
+    return nil
+end
+
 local function UpdateUnit(unit)
     if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return end
     local plate = C_NamePlate.GetNamePlateForUnit(unit)
     if not plate then return end
-    local name = UnitName(unit)
+    local name = SafeUnitName(unit)
     local need = Enabled() and name and needed[name]
     if need and #need == 0 then need = nil end
-    local show = need and not UnitIsPlayer(unit) and not UnitIsDead(unit)
-        and (UnitCanAttack and UnitCanAttack("player", unit))
+    local show = false
+    if need then
+        -- auch diese Abfragen koennen geheim sein: im Zweifel nicht anzeigen
+        local ok, r = pcall(function()
+            local pl, dead = UnitIsPlayer(unit), UnitIsDead(unit)
+            local atk = UnitCanAttack and UnitCanAttack("player", unit)
+            if Secret(pl) or Secret(dead) or Secret(atk) then return false end
+            return (not pl) and (not dead) and atk and true or false
+        end)
+        show = ok and r
+    end
     if show then
         local m = Mark(plate)
         Layout(m, need)
@@ -137,7 +162,7 @@ local function UpdateAll()
     if not (C_NamePlate and C_NamePlate.GetNamePlates) then return end
     for _, plate in ipairs(C_NamePlate.GetNamePlates() or {}) do
         local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
-        if unit then UpdateUnit(unit) elseif marks[plate] then marks[plate]:Hide() end
+        if unit then pcall(UpdateUnit, unit) elseif marks[plate] then marks[plate]:Hide() end
     end
 end
 
@@ -150,7 +175,7 @@ end
 local pending = false
 f:SetScript("OnEvent", function(_, event, unit)
     if event == "NAME_PLATE_UNIT_ADDED" then
-        UpdateUnit(unit)
+        pcall(UpdateUnit, unit)
     elseif event == "NAME_PLATE_UNIT_REMOVED" then
         local plate = C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit(unit)
         if plate and marks[plate] then marks[plate]:Hide() end

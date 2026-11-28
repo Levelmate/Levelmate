@@ -1193,6 +1193,9 @@ end
 
 -- Fuer Quests, die QuestieDB nicht (vollstaendig) kennt - z. B. Forever-eigene
 -- Quests: XP und Abgabeort direkt vom Spiel holen.
+local function LearnClientXP(id, xp)
+    if DB.LearnXP then pcall(DB.LearnXP, id, xp, player.level) end
+end
 local function ClientXP(questID)
     local xp = Call(GetQuestLogRewardXP, questID)
     if type(xp) == "number" and xp > 0 then return xp end
@@ -2171,7 +2174,11 @@ function P.Plan(modeKey, state)
         local q, a = c.q, Analyze(c.q)
         c.a = a
         c.xp = QuestXP(q)
-        if c.live and c.xp == 0 then c.xp = ClientXP(q.id) end
+        -- Im Log: echte XP vom Spiel, wenn unsere Zahl nur geschaetzt ist (z. B. Forever-Quests)
+        if c.live and (c.xp == 0 or q.xpSource == "geschätzt") then
+            local cx = ClientXP(q.id)
+            if cx > 0 then c.xp = cx; LearnClientXP(q.id, cx) end
+        end
         local bonus, toDungeon, topF = FollowUpBonus(q, mode)
         c.followBonus = bonus
         c.followQuest = topF and topF.q

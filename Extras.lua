@@ -333,13 +333,30 @@ local function MobTargets(questID)
 end
 Levelmate._MobTargets = MobTargets
 
+-- Gegnername sicher lesen: Das Spiel liefert Namen teils als "geheimen Wert"
+-- (z. B. in Instanzen oder im Kampf). Damit darf kein Addon rechnen oder eine
+-- Tabelle nachschlagen - sonst Lua-Fehler. Dann ueber die NPC-ID gehen.
+local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) end
+local function SafeUnitName(unit)
+    local ok, name = pcall(UnitName, unit)
+    if ok and type(name) == "string" and not Secret(name) then return name end
+    local ok2, guid = pcall(UnitGUID, unit)
+    if ok2 and type(guid) == "string" and not Secret(guid) then
+        local id = tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
+        local n = id and Levelmate.DB and Levelmate.DB.Npc(id)
+        if n and n.name then return n.name end
+    end
+    return nil
+end
+
 local function TooltipLine(tt)
     if DB().npcTooltip == false then return end
     if Levelmate.InCombat and Levelmate.InCombat() then return end
     local _, unit = tt:GetUnit()
     if not unit then return end
-    local name = UnitName(unit)
-    if type(name) ~= "string" then return end
+    if Secret(unit) then return end
+    local name = SafeUnitName(unit)
+    if not name then return end
     local plan = Levelmate.Planner and Levelmate.Planner.Last and Levelmate.Planner.Last()
     plan = plan or { actions = {} }
     local added, shownQ = 0, {}
