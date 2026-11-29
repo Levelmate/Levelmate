@@ -261,12 +261,13 @@ end
 function Levelmate.Smart.IsDeferredID(id) return id ~= nil and Deferred()[id] ~= nil end
 -- Zuletzt zurueckgestellte Quest ("Spaeter" vor "Ueberspringen"), fuer den Zurueck-Pfeil
 function Levelmate.Smart.NewestDeferred()
-    local best, bp, bperm
+    -- nur "Spaeter"-Quests: dauerhaft Uebersprungenes holt der Pfeil nur ueber
+    -- den eigenen Verlauf zurueck, nie als Ersatz (sonst kam es "von selbst" wieder)
+    local best, bp
     for id, v in pairs(Deferred()) do
-        if type(v) == "table" then
-            local perm = v.perm and true or false
+        if type(v) == "table" and not v.perm then
             local p = v.p or 0
-            if not best or (bperm and not perm) or (perm == bperm and p > bp) then best, bp, bperm = id, p, perm end
+            if not best or p > bp then best, bp = id, p end
         end
     end
     return best

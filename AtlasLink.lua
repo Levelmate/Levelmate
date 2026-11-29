@@ -162,6 +162,10 @@ local function BuildIndex()
         end
         local n = Norm(name)
         if n and not byName[n] then byName[n] = entry end
+        -- auch ueber den Schluessel ("RuinsOfLordaeron", "TheDeadminesForever"):
+        -- hilft, wenn AtlasLoot den Namen anders uebersetzt als das Spiel
+        local kn = Norm((it.key:gsub("Forever$", ""):gsub("^The(%u)", "%1")))
+        if kn and not byName[kn] then byName[kn] = entry end
         for i, b in ipairs(c.items) do
             if type(b) == "table" then
                 for _, npc in ipairs(NpcList(b.npcID)) do
@@ -218,6 +222,10 @@ function A.ForDungeon(area, name, npcs, atlasKey)
     end
     if not entries then
         local e = byName[Norm(name) or ""]
+        -- deutscher Name passt nicht: mit dem englischen Namen versuchen
+        if not e and Levelmate.DB and Levelmate.DB.DungeonEnglish then
+            e = byName[Norm(Levelmate.DB.DungeonEnglish(name)) or ""]
+        end
         if e then entries = { e } end
     end
     if not entries and npcs then

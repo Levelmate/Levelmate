@@ -1,3 +1,44 @@
+Levelmate 1.1.7
+===============
+
+Neu
+- Shift-Klick auf einen Questnamen im Levelmate-Fenster setzt die Quest als nächsten Schritt
+  (wie /lm zuerst, ohne Tippen); nochmal Shift-Klick hebt es auf.
+- Stufen-Grenze auch für den Questlog: Wer im Questhub alles annimmt, bekam teils Quests weit
+  über seiner Stufe vorgeschlagen. Die Grenze aus "Quests annehmen bis" (Standard +2) gilt jetzt
+  auch für angenommene Quests – darüber wartet die Quest still im Log, bis deine Stufe passt
+  ("Stufe 46 – ab Stufe 44"). Abgeben, Dungeon "Jetzt hin" und Shift-Klick gehen immer.
+  Abschaltbar: Optionen → "Auch für Quests im Questlog".
+- /lm ausgelassen listet jetzt alle übersprungenen und "Später"-Quests mit Namen im Chat.
+  Ein Klick auf einen Namen holt genau diese Quest zurück. Alternativ:
+  /lm zurück <Name oder ID>. "/lm zurück" allein zeigt die Liste.
+- /lm zeigt die neueren Befehle jetzt mit an (zuerst, zurück, ausgelassen, taschen, show).
+- Tooltip über einem Questnamen zeigt klein die Quest-ID (praktisch für Fehlerberichte).
+- Ausblenden: neuer Regler "Ausblenden nach (Sekunden)", 0–10 s (Standard 0 = sofort). So lange
+  bleibt das Fenster voll sichtbar, nachdem die Maus es verlassen hat.
+
+Behoben
+- Leistung: Kleine Ruckler beim Laufen/Reiten. Levelmate plante bei jeder Bewegung von ~50 m neu
+  (30–45 ms). Jetzt beim Laufen höchstens alle 20 s, sonst sobald du stehst; die Vorschau
+  rechnet beim Laufen ebenfalls erst kurz später weiter. Der Pfeil zeigt weiter laufend.
+- "Gleichzeitig hier" auf der Karte nannte auch Quests, deren Gegner ein Stück weiter weg sind
+  (z. B. Skullsplitter-Trolle bei "Venture Company-Bergbau"). Jetzt nur noch, wenn mindestens
+  drei Fundorte der anderen Quest wirklich in der Nähe (120 m) des aktuellen Ziels liegen.
+- Übersprungene Quests kamen wieder: Der Zurück-Pfeil holte, wenn nichts mehr in seinem Verlauf
+  stand, auch dauerhaft übersprungene Quests zurück – bei jedem Klick eine. Jetzt holt er ohne
+  Verlauf nur noch "Später"-Quests; "Überspringen" bleibt übersprungen.
+- Ausgeblendetes Fenster (unter 60 % sichtbar): Klicks auf Später/Überspringen/Zurück lösen
+  nichts mehr aus – kein versehentliches Überspringen beim Klicken in die Spielwelt.
+- Jäger mit Totstellen bekamen evtl. kurz die Karte "Du bist gestorben".
+- Dungeon-Fenster, "Alle Dungeons zeigen": Manche Dungeons standen doppelt, einmal deutsch und
+  einmal englisch (Die Todesminen / The Deadmines, Burg Shadowfang / Shadowfang Keep,
+  Blackfathom-Tiefe / Blackfathom Deeps). Jetzt nur noch einmal, mit allen Quests zusammen.
+- Dungeon-Fenster: Bosse und Beute aus AtlasLoot fehlten bei manchen Forever-Dungeons, wenn
+  AtlasLoot den Namen anders übersetzt (z. B. Die Ruinen von Lordaeron, Die Hallen der Thanen, Der Tempel von
+  Atal'Hakkar). Levelmate sucht jetzt auch mit dem englischen Namen.
+- /lm zuerst <Name>: Apostrophe, Bindestriche und Leerzeichen zählen nicht mehr – "ganzulah"
+  findet jetzt "Mit Gan'zulah sprechen".
+
 Levelmate 1.1.6
 ===============
 

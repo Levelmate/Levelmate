@@ -2,7 +2,7 @@ local addonName = ...
 local L = Levelmate.L
 Levelmate = Levelmate or {}
 Levelmate.name = addonName
-Levelmate.version = "1.1.6"
+Levelmate.version = "1.1.7"
 
 local function Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage(L("|cff66ccffLevelmate|r: ") .. tostring(msg))
@@ -277,7 +277,23 @@ local function EnableQuestLinks(frame)
     end
     frame:SetScript("OnHyperlinkClick", function(_, link)
         local id = type(link) == "string" and link:match("^levelmate:q:(%d+)")
-        if id then OpenQuest(id) end
+        if not id then return end
+        if IsShiftKeyDown and IsShiftKeyDown() then
+            -- Shift-Klick: diese Quest als naechsten Schritt (wie /lm zuerst), nochmal = aufheben
+            local qid, P = tonumber(id), Levelmate.Planner
+            local q = Levelmate.DB.Quest(qid)
+            if P.forceQuest == qid then
+                P.forceQuest, P.forceAccept = nil, nil
+                Print(L("Normale Reihenfolge wiederhergestellt."))
+            else
+                local li = C_QuestLog and C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(qid)
+                P.forceQuest, P.forceAccept = qid, (not (li and li > 0)) or nil
+                Print(string.format(L("Als Nächstes: %s"), (q and q.name) or tostring(qid)) .. L(" – Shift-Klick nochmal zum Aufheben."))
+            end
+            if Levelmate.RequestRefresh then Levelmate.RequestRefresh(true) end
+            return
+        end
+        OpenQuest(id)
     end)
     frame:SetScript("OnHyperlinkEnter", function(self, link)
         if type(link) ~= "string" or not link:match("^levelmate:q:") then return end
@@ -285,6 +301,9 @@ local function EnableQuestLinks(frame)
         local qid = tonumber(link:match("^levelmate:q:(%d+)"))
         local li = qid and C_QuestLog and C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(qid)
         GameTooltip:SetText((li and li > 0) and L("Klicken: Quest im Questlog öffnen") or L("Klicken: Questgeber auf der Karte zeigen"))
+        local P = Levelmate.Planner
+        GameTooltip:AddLine((P.forceQuest == qid) and L("Shift-Klick: wieder normale Reihenfolge") or L("Shift-Klick: als nächsten Schritt setzen"), 1, 1, 1)
+        if qid then GameTooltip:AddLine(string.format(L("Quest-ID %d"), qid), 0.55, 0.55, 0.55) end
         GameTooltip:Show()
     end)
     frame:SetScript("OnHyperlinkLeave", function() GameTooltip:Hide() end)
@@ -399,7 +418,7 @@ panel.fadeButton:SetScript("OnEnter", function(self)
 end)
 panel.fadeButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 do
-    local wakeUntil, cur, acc = 0, 1, 0
+    local wakeUntil, cur, acc, lastActive = 0, 1, 0, 0
     function Levelmate.Wake(sec)
         local now = GetTime and GetTime() or 0
         wakeUntil = math.max(wakeUntil, now + (sec or 4))
@@ -415,7 +434,10 @@ do
             local now = GetTime and GetTime() or 0
             local opt = LevelmateOptionsFrame and LevelmateOptionsFrame:IsShown()
             local over = panel:IsMouseOver() or (DropDownList1 and DropDownList1:IsShown())
-            if not (over or opt or now < wakeUntil) then
+            if over or opt then lastActive = now end
+            -- Verzoegerung: erst nach X Sekunden ohne Maus ausblenden (0 = sofort)
+            local delay = Levelmate_DB.fadeDelay or 0
+            if not (over or opt or now < wakeUntil or now - lastActive < delay) then
                 target = (Levelmate_DB.fadeAlpha or 20) / 100
             end
         end
@@ -773,7 +795,7 @@ panel.backButton:SetSize(22, 22)
 panel.backButton:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up")
 panel.backButton:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Down")
 panel.backButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-Tip(panel.backButton, "Zurückholen", "Holt die zuletzt übersprungene Quest sofort wieder in die Route.")
+Tip(panel.backButton, "Zurückholen", "Macht dein letztes Später/Überspringen rückgängig und holt die Quest wieder in die Route. (Kein Zurück zum vorigen Schritt.)")
 panel.skipButton = CreateFrame("Button", nil, panel.card, "UIPanelButtonTemplate")
 panel.skipButton:SetSize(100, 20)
 panel.skipButton:SetText(L("Überspringen"))
@@ -1986,7 +2008,23 @@ local function SetCard(title, detail, act, plan, rgb, noSplit)
                 if x ~= act and x.kind == "DO" and x.c and x.c.q and x.c.live and not seen[x.c.q.id]
                    and x.target and x.target.map == top.map then
                     local ok, yd = pcall(Levelmate.Planner.Yards, top, x.target)
+                    -- nur, wenn die Gegner/Fundorte der anderen Quest wirklich hier sind:
+                    -- mindestens 3 Fundorte im Umkreis von 120 m um das aktuelle Ziel
+                    -- (sonst "gleichzeitig" fuer ein Lager ein Stueck weiter)
+                    local near = 0
                     if ok and yd and yd <= 220 then
+                        for _, t in ipairs((x.c.a and x.c.a.targets) or {}) do
+                            for _, pt in ipairs(t.points or {}) do
+                                if pt.map == top.map then
+                                    local ok2, d = pcall(Levelmate.Planner.Yards, top, pt)
+                                    if ok2 and d and d <= 120 then near = near + 1 end
+                                end
+                                if near >= 3 then break end
+                            end
+                            if near >= 3 then break end
+                        end
+                    end
+                    if near >= 3 then
                         seen[x.c.q.id] = true
                         local h, nd = StepProgress(x)
                         local prog = ""
@@ -2331,7 +2369,7 @@ RefreshInner = function()
     end
     panel.onTaxi = false
     -- Tot: erst zur Leiche, dann geht es von dort weiter. Solange nicht planen.
-    if Levelmate.Flag(UnitIsDeadOrGhost, false, "player") then
+    if Levelmate.Flag(UnitIsDeadOrGhost, false, "player") and not Levelmate.Flag(UnitIsFeignDeath, false, "player") then
         ShowDeathCard()
         return
     end
@@ -2640,6 +2678,67 @@ do
         if Levelmate.RequestRefresh then Levelmate.RequestRefresh(true) end
     end)
 end
+-- Uebersprungene Quests gezielt zurueckholen: /lm ausgelassen listet sie als
+-- anklickbare Namen im Chat, ein Klick (oder /lm zurueckholen <Name|ID>) holt sie zurueck.
+local function UnskipID(id)
+    local S = Levelmate.Smart
+    if not (id and S.IsDeferredID(id)) then return false end
+    S.SetDeferred(id, false)
+    local q = Levelmate.DB.Quest(id)
+    Print(L("Wieder aufgenommen: ") .. ((q and q.name) or (L("Quest ") .. id)))
+    if Levelmate.InvalidatePreview then pcall(Levelmate.InvalidatePreview) end
+    if Levelmate.RequestRefresh then Levelmate.RequestRefresh(true) end
+    return true
+end
+function Levelmate.Unskip(arg)
+    local id = tonumber(arg)
+    if not id then
+        local function Norm(t) return (string.lower(t or ""):gsub("[%s'’`´%-%.,:!%?]", "")) end
+        local needle = Norm(arg)
+        local later, perm = Levelmate.Smart.DeferredList()
+        for _, list in ipairs({ perm, later }) do
+            for _, qid in ipairs(list) do
+                local q = Levelmate.DB.Quest(qid)
+                if needle ~= "" and q and q.name and Norm(q.name):find(needle, 1, true) then id = qid; break end
+            end
+            if id then break end
+        end
+    end
+    if not UnskipID(id) then Print(L("Keine übersprungene Quest mit diesem Namen. Liste: /lm ausgelassen")) end
+end
+function Levelmate.ListSkipped()
+    local later, perm = Levelmate.Smart.DeferredList()
+    if #later + #perm == 0 then Print(L("Keine übersprungenen Quests.")); return end
+    local function Lines(title, list)
+        if #list == 0 then return end
+        Print(title)
+        local line, n = "  ", 0
+        for _, id in ipairs(list) do
+            local q = Levelmate.DB.Quest(id)
+            local name = (q and q.name) or (L("Quest ") .. id)
+            line = line .. string.format("|cff71d5ff|Haddon:levelmate:unskip:%d|h[%s]|h|r  ", id, name)
+            n = n + 1
+            if n % 4 == 0 then Print(line); line = "  " end
+        end
+        if line ~= "  " then Print(line) end
+    end
+    Lines(L("Dauerhaft übersprungen (Klick = zurückholen):"), perm)
+    Lines(L("Später (kommt nach einem halben Level von selbst; Klick = sofort):"), later)
+    Print(L("Alle dauerhaft übersprungenen zurück: /lm ausgelassen leeren"))
+end
+do
+    local function OnLink(link)
+        local id = type(link) == "string" and tonumber(link:match("^addon:levelmate:unskip:(%d+)"))
+        if id and not UnskipID(id) then Print(L("Diese Quest ist schon wieder in der Route.")) end
+    end
+    if EventRegistry and EventRegistry.RegisterCallback then
+        pcall(EventRegistry.RegisterCallback, EventRegistry, "SetItemRef", function(_, link) OnLink(link) end, "Levelmate")
+    end
+    -- aeltere Clients ohne "addon"-Links
+    if not EventRegistry and hooksecurefunc and SetItemRef then
+        pcall(hooksecurefunc, "SetItemRef", function(link) OnLink(link) end)
+    end
+end
 function Levelmate.RequestRefresh(now, delay)
     if not panel:IsShown() then return end
     -- Im Kampf gar nicht neu planen (jeder Treffer/Kill loest Updates aus und die
@@ -2720,9 +2819,16 @@ local function SkipCurrent(perm)
     end
     Refresh()
 end
-panel.skipButton:SetScript("OnClick", function() SkipCurrent(true) end)
-panel.laterButton:SetScript("OnClick", function() SkipCurrent(false) end)
+-- Ausgeblendet (fast unsichtbar): Klicks auf die Knoepfe nicht ausloesen, sonst
+-- trifft man beim Klicken in die Welt versehentlich "Ueberspringen".
+local function Faded()
+    return Levelmate_DB and Levelmate_DB.fade and (panel:GetAlpha() or 1) < 0.6
+end
+Levelmate.PanelFaded = Faded
+panel.skipButton:SetScript("OnClick", function() if Faded() then return end SkipCurrent(true) end)
+panel.laterButton:SetScript("OnClick", function() if Faded() then return end SkipCurrent(false) end)
 panel.backButton:SetScript("OnClick", function()
+    if Levelmate.PanelFaded and Levelmate.PanelFaded() then return end
     local stack = CharDB().skipStack
     if CharDB().trainSkipLevel then
         CharDB().trainSkipLevel = nil
@@ -2914,8 +3020,13 @@ SlashCmdList.LEVELMATE = function(msg)
         Print(Levelmate_DB.mapRoute and L("Route auf der Weltkarte eingeblendet.") or L("Route auf der Weltkarte ausgeblendet."))
         if Levelmate.Arrow.RefreshMap then Levelmate.Arrow.RefreshMap() end
     elseif cmd == "ausgelassen" or cmd == "skipped" then
-        Print(string.format(L("Dauerhaft übersprungene Quests: %d. Alle zurückholen: /lm ausgelassen leeren"),
-            Levelmate.Smart.PermanentCount and Levelmate.Smart.PermanentCount() or 0))
+        Levelmate.ListSkipped()
+    elseif cmd == "zurück" or cmd == "zurueck" or cmd == "back" or cmd == "zurückholen" or cmd == "zurueckholen" then
+        -- ohne Namen: Liste der uebersprungenen Quests zum Anklicken
+        Levelmate.ListSkipped()
+    elseif cmd:match("^zur[uü]e?ckholen ") or cmd:match("^zur\195\188ckholen ") or cmd:match("^unskip ")
+        or cmd:match("^zur\195\188ck ") or cmd:match("^zurueck ") or cmd:match("^back ") then
+        Levelmate.Unskip((msg or ""):match("^%S+%s+(.+)$"))
     elseif cmd == "ausgelassen leeren" or cmd == "skipped clear" then
         local n = Levelmate.Smart.ClearPermanent and Levelmate.Smart.ClearPermanent() or 0
         Print(string.format(L("%d übersprungene Quests sind wieder in der Route."), n))
@@ -3001,9 +3112,18 @@ SlashCmdList.LEVELMATE = function(msg)
         else
             local id = tonumber(arg)
             if not id then
-                local needle = string.lower(arg)
-                for _, lq in ipairs(Q.GetList()) do
-                    if string.lower(lq.title or ""):find(needle, 1, true) then id = lq.questID; break end
+                -- Name ohne Apostrophe, Bindestriche und Leerzeichen vergleichen:
+                -- "ganzulah" findet "Mit Gan'zulah sprechen"
+                local function Norm(t)
+                    t = string.lower(t or "")
+                    t = t:gsub("Ä", "ä"):gsub("Ö", "ö"):gsub("Ü", "ü")
+                    return (t:gsub("[%s'’`´%-%.,:!%?\"]", ""))
+                end
+                local needle = Norm(arg)
+                if needle ~= "" then
+                    for _, lq in ipairs(Q.GetList()) do
+                        if Norm(lq.title):find(needle, 1, true) then id = lq.questID; break end
+                    end
                 end
             end
             if id then
@@ -3011,7 +3131,7 @@ SlashCmdList.LEVELMATE = function(msg)
                 local q = Levelmate.DB.Quest(id)
                 Print(L("Zuerst: ") .. (q and q.name or tostring(id)) .. L(" – zurück mit /lm zuerst"))
             else
-                Print(L("Keine passende Quest im Questlog. Beispiel: /lm zuerst Foliant"))
+                Print(L("Keine passende Quest im Questlog. Beispiel: /lm zuerst Foliant (oder die Quest-ID, steht in /lm bug)"))
             end
         end
         Levelmate.RequestRefresh(true)
@@ -3052,7 +3172,7 @@ SlashCmdList.LEVELMATE = function(msg)
             end
         end
     else
-        Print(L("Befehle: /lm | optionen | wege | export | import | aufgang | bug | hide | mode | arrow | tomtom | minimap | scale 0.8 | reset | smart | diag | lehrer | warum <Quest> | gruppe | sitzung | tipps"))
+        Print(L("Befehle: /lm | optionen | zuerst <Quest> | zurück [Quest] | ausgelassen | taschen | wege | export | import | aufgang | bug | hide | show | mode | arrow | tomtom | minimap | scale 0.8 | reset | smart | diag | lehrer | warum <Quest> | gruppe | sitzung | tipps"))
     end
 end
 
@@ -3120,7 +3240,11 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
                 if panel.onTaxi and not (Levelmate.Flag(UnitOnTaxi, false, "player")) then Refresh(); return end
                 local fighting = Levelmate.InCombat()
                 if fighting or Levelmate.Busy() then return end
-                if moved or not last or now - (last.t or 0) >= 30 then Refresh() end
+                local since = last and (now - (last.t or 0)) or 999
+                -- Beim Laufen/Reiten fallen kurze Ruckler am meisten auf: dann nur alle
+                -- 20 s neu planen; sobald du stehst, sofort (der Pfeil zeigt ohnehin laufend).
+                if moved and since < 20 and Levelmate.Flag(IsPlayerMoving, false) then return end
+                if moved or not last or since >= 30 then Refresh() end
             end)
         end
         return

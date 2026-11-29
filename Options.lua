@@ -398,6 +398,9 @@ maxAbove:SetScript("OnValueChanged", function(_, v)
     MaxText(v)
     if not frame.loading then O.SetPending("maxAbove", v) end
 end)
+Toggle("Auch für Quests im Questlog", "angenommene Quests über dieser Grenze erst vorschlagen, wenn deine Stufe passt (Abgeben, Dungeon \"Jetzt hin\" und Shift-Klick gehen immer)",
+    function() return Levelmate_DB.holdHighInLog ~= false end,
+    function(v) Levelmate_DB.holdHighInLog = v and true or false; if Levelmate.RequestRefresh then Levelmate.RequestRefresh(true) end end)
 -- Diese beiden Regler planen die ganze Route neu. Damit das Ziehen nicht ruckelt,
 -- gelten sie erst nach "Übernehmen" (oder beim Schliessen des Fensters).
 local pending = {}
@@ -498,6 +501,14 @@ fadeS:SetScript("OnValueChanged", function(_, v)
     v = math.floor(v / 5 + 0.5) * 5
     FadeText(v)
     if not frame.loading then Levelmate_DB.fadeAlpha = v end
+end)
+local fadeD = Slider(0, 10, 1)
+Txt(fadeD.label, "Ausblenden nach (Sekunden)")
+local function FadeDText(v) fadeD.val:SetText(v .. " s"); fadeD.UpdateFill(v) end
+fadeD:SetScript("OnValueChanged", function(_, v)
+    v = math.floor(v + 0.5)
+    FadeDText(v)
+    if not frame.loading then Levelmate_DB.fadeDelay = v end
 end)
 EndCard()
 
@@ -642,6 +653,8 @@ function O.Load()
     alpha:SetValue(av); AlphaText(av)
     local fv = Levelmate_DB.fadeAlpha or 20
     fadeS:SetValue(fv); FadeText(fv)
+    local fd = Levelmate_DB.fadeDelay or 0
+    fadeD:SetValue(fd); FadeDText(fd)
     if O.ClearPending then O.ClearPending() end
     frame.loading = false
 end

@@ -1534,14 +1534,20 @@ function P.DungeonOverview(all)
         if not name then return nil end
         -- Schlachtfelder sind keine Dungeons
         if BATTLEGROUNDS[DB.DungeonEnglish(name):upper()] then return nil end
-        local e = byName[name]
+        -- gleicher Dungeon unter deutschem und englischem Namen ("Die Todesminen" /
+        -- "The Deadmines"): ueber den englischen Namen zusammenfassen
+        local key = (DB.DungeonEnglish(name) or name):upper()
+        local e = byName[key]
+        if e and e.name ~= name and DB.DungeonEnglish(e.name) == e.name and DB.DungeonEnglish(name) ~= name then
+            e.name = name   -- lieber den deutschen Namen zeigen
+        end
         if not e then
             local lv = DungeonLevels(name)
             e = { name = name, area = area, entrance = entrance, min = lv and lv[1], max = lv and lv[2],
                   wings = DUNGEON_WINGS[DB.DungeonEnglish(name):upper()],
                   atlasKey = DB.ForeverDungeons and DB.ForeverDungeons[area] and DB.ForeverDungeons[area].atlas,
                   inLog = {}, available = {}, blocked = {}, done = {}, later = 0, xp = 0 }
-            byName[name] = e
+            byName[key] = e
             out[#out + 1] = e
         end
         if not e.entrance and entrance then e.entrance = entrance end
@@ -2312,6 +2318,13 @@ function P.Plan(modeKey, state)
         if Levelmate.Smart and Levelmate.Smart.IsDeferred({ questID = c.q.id }) then
             skipReason = (Levelmate.Smart.IsPermanent and Levelmate.Smart.IsPermanent(c.q.id))
                 and "von dir dauerhaft übersprungen" or "von dir übersprungen"
+        elseif c.live and c.live.status ~= Levelmate.Quests.STATUS_READY
+               and not (Levelmate_DB and Levelmate_DB.holdHighInLog == false)
+               and (c.q.questLevel or 0) > player.level + P.MaxLevelAbove()
+               and not P.IsFocusDungeonQuest(c) then
+            -- angenommen, aber noch zu schwer (Grenze aus "Quests annehmen bis"):
+            -- liegen lassen, bis die Stufe passt
+            skipReason = string.format("Stufe %d – ab Stufe %d", c.q.questLevel, c.q.questLevel - P.MaxLevelAbove())
         elseif c.live and c.live.status ~= Levelmate.Quests.STATUS_READY and ExclusiveDone(c.q.id) then
             -- Gegenstueck schon erledigt (z. B. Magram-Allianz abgegeben -> Gelkis-Allianz)
             skipReason = "schließt sich mit Quest " .. ExclusiveDone(c.q.id) .. " aus"
@@ -3566,6 +3579,13 @@ function P.PreviewAsync(modeKey, steps, onDone)
     -- Im Kampf pausieren (sonst ruckelt es genau beim Angreifen/Looten)
     function job.Next()
         if Levelmate.Busy and Levelmate.Busy() then C_Timer.After(1, job.Next); return end
+        -- beim Laufen/Reiten etwas warten (Ruckler fallen dann am meisten auf),
+        -- aber hoechstens ~8 s am Stueck, damit die Vorschau trotzdem fertig wird
+        if (job.waited or 0) < 8 and Levelmate.Flag and Levelmate.Flag(IsPlayerMoving, false) then
+            job.waited = (job.waited or 0) + 1
+            C_Timer.After(1, job.Next); return
+        end
+        job.waited = 0
         Resume()
     end
     -- Erster Schritt erst im naechsten Bild, nicht im selben wie die Neuplanung
