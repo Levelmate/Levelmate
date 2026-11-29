@@ -50,7 +50,7 @@ local function InLog()
     return set
 end
 
---- Zustand eines Gegenstands: "need" (mit Quest), "starts", "maybe", "junk" oder nil (kein Quest-Gegenstand / unbekannt)
+--- Zustand eines Gegenstands: "need" (mit Quest), "starts", "maybe", "junk", "unknown" (Quest-Gegenstand ohne Daten) oder nil (kein Quest-Gegenstand / unbekannt)
 function B.Status(itemID, log)
     if not itemID then return nil end
     local DB = Levelmate.DB
@@ -65,7 +65,9 @@ function B.Status(itemID, log)
         return nil
     end
     local related, start, known = DB.ItemQuests(itemID)
-    if not known then return nil end
+    -- Quest-Gegenstand ohne Questdaten (z. B. Belohnung einer Forever-Quest):
+    -- neutral markieren - Levelmate weiss nichts darueber, also lieber behalten
+    if not known then return classID == 12 and "unknown" or nil end
     -- nur echte Quest-Gegenstaende (z. B. kein Wasser, das auch fuer eine Quest zaehlt)
     if classID ~= 12 and not start then return nil end
     log = log or InLog()
@@ -74,7 +76,7 @@ function B.Status(itemID, log)
     end
     if start and log[start] then return "need", start end
     if start and not Done(start) and ForMe(start) then return "starts", start end
-    if #related == 0 and not start then return nil end      -- keine Daten: lieber nichts sagen
+    if #related == 0 and not start then return "unknown" end  -- keine Daten: neutral, behalten
     for _, id in ipairs(related) do
         if not Done(id) and ForMe(id) then return "maybe", id end
     end
@@ -110,7 +112,7 @@ end
 local function Summary()
     local CC = C_Container
     local numSlots = (CC and CC.GetContainerNumSlots) or GetContainerNumSlots
-    local n = { need = 0, starts = 0, maybe = 0, junk = 0, none = 0 }
+    local n = { need = 0, starts = 0, maybe = 0, junk = 0, none = 0, unknown = 0 }
     if not numSlots then return n end
     local log = InLog()
     for bag = 0, 4 do
@@ -144,7 +146,7 @@ function B.Command()
     end
     local n = Summary()
     Print(string.format(L("Quest-Gegenstände: %d gebraucht, %d starten eine Quest, %d noch offen, %d kann weg, %d ohne Daten."),
-        n.need, n.starts, n.maybe, n.junk, n.none))
+        n.need, n.starts, n.maybe, n.junk, n.none + n.unknown))
     local list = B.Junk()
     if #list == 0 then
         Print(L("Keine überflüssigen Quest-Gegenstände in deinen Taschen."))
@@ -163,6 +165,7 @@ local LINES = {
     junk = "|cff9d9d9dLevelmate: wird für keine Quest mehr gebraucht – kann weg|r",
     starts = "|cffffd100Levelmate: startet eine Quest – behalten|r",
     maybe = "|cffaaaaaaLevelmate: gehört zu einer Quest, die du noch machen kannst|r",
+    unknown = "|cff8fb8ffLevelmate: Quest-Gegenstand ohne bekannte Quest – lieber behalten|r",
 }
 local function OnItem(tt)
     if Levelmate_DB and Levelmate_DB.bagHint == false then return end
@@ -213,6 +216,7 @@ local ICONS = {
     starts = { tex = "Interface\\GossipFrame\\AvailableQuestIcon", size = 14 },
     need = { tex = "Interface\\RAIDFRAME\\ReadyCheck-Ready", size = 12 },
     maybe = { tex = "Interface\\GossipFrame\\ActiveQuestIcon", size = 12, grey = true },
+    unknown = { tex = "Interface\\FriendsFrame\\InformationIcon", size = 12, alpha = 0.8 },
 }
 local overlays = {}
 local function Overlay(btn)
@@ -252,7 +256,7 @@ local function MarkButton(btn, bag, log)
         o:SetTexture(icon.tex)
         o:SetSize(icon.size, icon.size)
         if o.SetDesaturated then o:SetDesaturated(icon.grey and true or false) end
-        o:SetAlpha(icon.grey and 0.7 or 1)
+        o:SetAlpha(icon.alpha or (icon.grey and 0.7) or 1)
         o:Show()
     elseif overlays[btn] then
         overlays[btn]:Hide()
@@ -344,7 +348,7 @@ local function RegisterBaganator()
             tex:SetTexture(icon.tex)
             tex:SetSize(icon.size, icon.size)
             if tex.SetDesaturated then tex:SetDesaturated(icon.grey and true or false) end
-            tex:SetAlpha(icon.grey and 0.7 or 1)
+            tex:SetAlpha(icon.alpha or (icon.grey and 0.7) or 1)
             return true
         end,
         function(itemButton)
@@ -402,7 +406,7 @@ local function MarkBagnon(btn)
         o:SetTexture(icon.tex)
         o:SetSize(icon.size, icon.size)
         if o.SetDesaturated then o:SetDesaturated(icon.grey and true or false) end
-        o:SetAlpha(icon.grey and 0.7 or 1)
+        o:SetAlpha(icon.alpha or (icon.grey and 0.7) or 1)
         o:Show()
     elseif overlays[btn] then
         overlays[btn]:Hide()

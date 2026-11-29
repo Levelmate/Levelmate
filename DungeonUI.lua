@@ -648,6 +648,13 @@ local function ShowOverview(e)
                 sub = where and string.format(L("Anfang: %s (%s)"), b.start.name or "?", where)
                     or (L("Anfang: ") .. (b.start.name or "?"))
                 if b.startGiver and not b.startInLog then sub = sub .. " – " .. L("bei ") .. b.startGiver end
+                if (b.chainLen or 0) >= 3 then sub = sub .. "\n" .. string.format(L("Questreihe: noch %d Quests davor"), b.chainLen) end
+            elseif b.chain and b.chain[1] then
+                -- Anfang nicht machbar (z. B. Stufe zu niedrig): wenigstens die naechste Vorquest nennen
+                local pq = Levelmate.DB.Quest(b.chain[1])
+                local reason = pq and Levelmate.Planner.NotAvailableReason and Levelmate.Planner.NotAvailableReason(pq)
+                sub = string.format(L("Vorquest: %s"), pq and pq.name or tostring(b.chain[1]))
+                    .. (reason and (" (" .. reason .. ")") or "")
             end
             local pt = (not b.startInLog) and b.startPoint or nil
             local sname, gv = b.start and b.start.name or QName(b.q), b.startGiver

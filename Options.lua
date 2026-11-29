@@ -488,6 +488,17 @@ alpha:SetScript("OnValueChanged", function(_, v)
         if Levelmate.ApplyBackground then Levelmate.ApplyBackground() end
     end
 end)
+Toggle("Ausblenden, wenn nicht gebraucht", "Fenster wird beim Questen durchsichtig; Maus drüber oder ein neuer Schritt zeigt es wieder (auch Knopf oben im Fenster)",
+    function() return Levelmate_DB.fade == true end,
+    function(v) Levelmate_DB.fade = v and true or nil; if Levelmate.UpdateHeaderButtons then Levelmate.UpdateHeaderButtons() end end)
+local fadeS = Slider(0, 80, 5)
+Txt(fadeS.label, "Sichtbarkeit beim Ausblenden")
+local function FadeText(v) fadeS.val:SetText(v .. " %"); fadeS.UpdateFill(v) end
+fadeS:SetScript("OnValueChanged", function(_, v)
+    v = math.floor(v / 5 + 0.5) * 5
+    FadeText(v)
+    if not frame.loading then Levelmate_DB.fadeAlpha = v end
+end)
 EndCard()
 
 ---------------------------------------------------------------------------
@@ -542,11 +553,14 @@ Toggle("Questgegner an Namensplaketten", "Symbol mit Fortschritt (z. B. 3/8) üb
     function() return Levelmate_DB.questPlates ~= false end,
     function(v) Levelmate_DB.questPlates = v and true or false
         if Levelmate.QuestMobs then Levelmate.QuestMobs.Refresh() end end)
-Toggle("Quest-Gegenstände in den Taschen markieren", "Haken = gebraucht, X = kann weg, ! = startet Quest; Liste mit /lm taschen",
+Toggle("Quest-Gegenstände in den Taschen markieren", "Haken = gebraucht, X = kann weg, ! = startet Quest, i = unbekannt (behalten); Liste mit /lm taschen",
     function() return Levelmate_DB.bagHint ~= false end,
     function(v) Levelmate_DB.bagHint = v and true or false
         if Levelmate.Bags and Levelmate.Bags.SoonBags then Levelmate.Bags.SoonBags() end
         if Levelmate.Bags and Levelmate.Bags.RefreshBaganator then Levelmate.Bags.RefreshBaganator() end end)
+Toggle("Warnung bei kaputter Ausrüstung", "einmal bei 25 % und bei 10 % Haltbarkeit: bitte reparieren",
+    function() return Levelmate_DB.durabilityHint ~= false end,
+    function(v) Levelmate_DB.durabilityHint = v and true or false end)
 Toggle("Gasthaus-Tipp beim Ausloggen", "wenn du außerhalb eines Gasthauses ausloggst: nächstes Gasthaus für Ruhe-Bonus",
     function() return Levelmate_DB.restHint ~= false end,
     function(v) Levelmate_DB.restHint = v and true or false end)
@@ -626,6 +640,8 @@ function O.Load()
     maxAbove:SetValue(m); MaxText(m)
     local av = math.floor((Levelmate_DB.bgAlpha or 0.72) * 100 + 0.5)
     alpha:SetValue(av); AlphaText(av)
+    local fv = Levelmate_DB.fadeAlpha or 20
+    fadeS:SetValue(fv); FadeText(fv)
     if O.ClearPending then O.ClearPending() end
     frame.loading = false
 end

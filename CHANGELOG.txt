@@ -1,3 +1,29 @@
+Levelmate 1.1.6
+===============
+
+Neu
+- Ausblenden: Das Levelmate-Fenster kann durchsichtig werden, solange du es nicht brauchst
+  (für minimale Oberflächen). Maus drüber, ein neuer Schritt oder der Tod zeigen es sofort
+  wieder voll. Ein-/Ausschalten mit dem neuen Knopf oben im Fenster (neben dem Schloss) oder
+  unter Optionen → Aussehen, dort auch die Stärke (0–80 % Sichtbarkeit). Der Pfeil bleibt immer
+  sichtbar.
+- Dungeon-Fenster, lange Questreihen (z. B. Krol'dok Stronghold): Bei "Vorquest fehlt" stand
+  nichts dabei und man konnte nichts anklicken. Levelmate verfolgt Questreihen jetzt bis zu 30
+  Quests zurück (vorher 8), zeigt den Anfang der Reihe mit Questgeber und Zone, wie viele Quests
+  noch davor liegen, und bietet "Zuerst" und "Karte" an.
+- Tod: Levelmate erkennt jetzt, wenn du tot bist. Statt Quests zeigt die Karte "Zur Leiche
+  laufen", der Pfeil zeigt auf deine Leiche. Solange du tot bist, wird nicht umgeplant; nach der
+  Wiederbelebung geht die Route von dort aus weiter, wo du wieder stehst.
+- Warnung bei kaputter Ausrüstung: einmal bei 25 % und bei 10 % Haltbarkeit ein Hinweis
+  (Chat und Bildschirmmitte), beim nächsten Händler zu reparieren. Abschaltbar unter Komfort.
+- Taschen: Quest-Gegenstände, zu denen Levelmate keine Quest kennt (z. B. Belohnungen neuer
+  Forever-Quests), bekommen ein neutrales i-Symbol – "lieber behalten".
+
+Behoben
+- Sammelquests mit Drops (z. B. Schnupftabak): Levelmate rechnete mit der Dropchance des
+  besten Gegners (42 %), obwohl man unterwegs alle Gegner der Gegend erwischt (im Schnitt 21 %).
+  Jetzt zählt der Mittelwert mit – mehr Kills, mehr Zeit und mehr Gegner-XP, näher an der Realität.
+
 Levelmate 1.1.5
 ===============
 

@@ -2,7 +2,7 @@ local addonName = ...
 local L = Levelmate.L
 Levelmate = Levelmate or {}
 Levelmate.name = addonName
-Levelmate.version = "1.1.5"
+Levelmate.version = "1.1.6"
 
 local function Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage(L("|cff66ccffLevelmate|r: ") .. tostring(msg))
@@ -327,7 +327,7 @@ local function IconButton(icon)
 end
 local function SetIconActive(b, on)
     local t = b and (b.icon or b:GetNormalTexture())
-    if not t then return end
+    if type(t) ~= "table" then return end
     if t.SetDesaturated then t:SetDesaturated(not on) end
     if b.icon then
         if on then t:SetVertexColor(1, 0.82, 0.3) else t:SetVertexColor(0.45, 0.45, 0.45) end
@@ -379,8 +379,59 @@ panel.lockButton:SetScript("OnEnter", function(self)
     GameTooltip:Show()
 end)
 panel.lockButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+-- Ausblenden: Fenster wird durchsichtig, solange du es nicht brauchst.
+-- Maus drueber oder etwas Wichtiges (neuer Schritt, Tod, Quest fertig) = kurz voll da.
+panel.fadeButton = SmallButton("Interface\\Icons\\Spell_Nature_Invisibilty")
+panel.fadeButton:SetPoint("LEFT", panel.lockButton, "RIGHT", 4, 0)
+do local t = panel.fadeButton:GetNormalTexture(); if t then t:SetTexCoord(0.08, 0.92, 0.08, 0.92) end end
+panel.fadeButton:SetScript("OnClick", function()
+    Levelmate_DB.fade = not Levelmate_DB.fade or nil
+    if Levelmate.UpdateHeaderButtons then Levelmate.UpdateHeaderButtons() end
+    if Levelmate.Wake then Levelmate.Wake() end
+    Print(Levelmate_DB.fade and L("Ausblenden an – das Fenster wird durchsichtig, solange du es nicht brauchst. Maus drüber zeigt es wieder.")
+        or L("Ausblenden aus – das Fenster bleibt immer sichtbar."))
+end)
+panel.fadeButton:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText(Levelmate_DB.fade and L("Anheften (immer sichtbar)") or L("Ausblenden, wenn nicht gebraucht"))
+    GameTooltip:AddLine(L("Durchsichtig beim Questen, voll sichtbar bei Maus drüber oder neuem Schritt. Stärke unter Optionen → Aussehen."), 1, 1, 1, true)
+    GameTooltip:Show()
+end)
+panel.fadeButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+do
+    local wakeUntil, cur, acc = 0, 1, 0
+    function Levelmate.Wake(sec)
+        local now = GetTime and GetTime() or 0
+        wakeUntil = math.max(wakeUntil, now + (sec or 4))
+    end
+    local ff = CreateFrame("Frame")
+    ff:SetScript("OnUpdate", function(_, dt)
+        acc = acc + dt
+        if acc < 0.05 then return end
+        local step = acc; acc = 0
+        if not (Levelmate_DB and panel:IsShown()) then return end
+        local target = 1
+        if Levelmate_DB.fade then
+            local now = GetTime and GetTime() or 0
+            local opt = LevelmateOptionsFrame and LevelmateOptionsFrame:IsShown()
+            local over = panel:IsMouseOver() or (DropDownList1 and DropDownList1:IsShown())
+            if not (over or opt or now < wakeUntil) then
+                target = (Levelmate_DB.fadeAlpha or 20) / 100
+            end
+        end
+        if math.abs(cur - target) < 0.01 then
+            if cur ~= target then cur = target; panel:SetAlpha(cur) end
+            return
+        end
+        -- einblenden schnell, ausblenden sanft
+        local speed = (target > cur) and 6 or 1.5
+        cur = cur + (target - cur) * math.min(1, step * speed)
+        panel:SetAlpha(cur)
+    end)
+end
 function Levelmate.UpdateHeaderButtons()
     if not Levelmate_DB then return end
+    SetIconActive(panel.fadeButton, Levelmate_DB.fade and true or false)
     panel.compactButton:SetNormalTexture(Levelmate_DB.panelCollapsed and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
     panel.lockButton:SetNormalTexture(Levelmate_DB.locked and "Interface\\Buttons\\LockButton-Locked-Up" or "Interface\\Buttons\\LockButton-Unlocked-Up")
 end
@@ -1859,6 +1910,11 @@ end
 
 -- Karte fuellen. act darf nil sein (Fehler, Dungeon, keine Quest).
 local function SetCard(title, detail, act, plan, rgb, noSplit)
+    -- neuer Schritt: ausgeblendetes Fenster kurz zeigen
+    if title ~= panel._wakeTitle then
+        panel._wakeTitle = title
+        if Levelmate.Wake then Levelmate.Wake(5) end
+    end
     SetCardIcons(nil)   -- Schritt-Symbole erst wieder zeigen, wenn sie zu diesem Schritt passen
     local label, name = nil, title or ""
     if not noSplit then
@@ -2201,6 +2257,41 @@ local function AnnounceClassQuests(plan)
     end
 end
 
+local ShowDeathCard
+-- Karte "Zur Leiche laufen" (Pfeil zeigt auf die Leiche, wenn das Spiel sie
+-- auf der aktuellen Karte kennt)
+local function CorpsePoint()
+    if not (C_DeathInfo and C_DeathInfo.GetCorpseMapPosition and C_Map and C_Map.GetBestMapForUnit) then return nil end
+    local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
+    if not ok or not map then return nil end
+    local ok2, pos = pcall(C_DeathInfo.GetCorpseMapPosition, map)
+    if not ok2 or not pos then return nil end
+    local x, y = pos.x, pos.y
+    if pos.GetXY then x, y = pos:GetXY() end
+    if not x or not y or (x == 0 and y == 0) then return nil end
+    return { map = map, x = x * 100, y = y * 100 }
+end
+ShowDeathCard = function()
+    currentAction = nil
+    local ghost = Levelmate.Flag(UnitIsGhost, false, "player")
+    local red = { 1, 0.38, 0.38 }
+    if not ghost then
+        SetCard(L("Du bist gestorben"), L("Geist freilassen und zurück zur Leiche laufen. Danach geht die Route dort weiter."), nil, nil, red, true)
+        Levelmate.Arrow.SetTarget(nil)
+    else
+        local corpse = CorpsePoint()
+        if corpse then
+            SetCard(L("Zur Leiche laufen"), L("Der Pfeil zeigt auf deine Leiche. Nach der Wiederbelebung geht die Route dort weiter."), nil, nil, red, true)
+            Levelmate.Arrow.SetTarget(corpse, L("Leiche"))
+        else
+            SetCard(L("Zur Leiche laufen"), L("Deine Leiche liegt in einem anderen Gebiet oder einer Instanz – lauf dorthin zurück (bei einem Dungeon zum Eingang)."), nil, nil, red, true)
+            Levelmate.Arrow.SetTarget(nil)
+        end
+    end
+    panel.nextText:SetText(L("|cffaaaaaaMit den Quests geht es nach der Wiederbelebung weiter.|r"))
+    Layout()
+end
+
 local RefreshInner
 local refreshWhy
 local function Refresh()
@@ -2239,6 +2330,11 @@ RefreshInner = function()
         return
     end
     panel.onTaxi = false
+    -- Tot: erst zur Leiche, dann geht es von dort weiter. Solange nicht planen.
+    if Levelmate.Flag(UnitIsDeadOrGhost, false, "player") then
+        ShowDeathCard()
+        return
+    end
     local inInstance, instanceType = false, nil
     if IsInInstance then inInstance, instanceType = IsInInstance() end
     if inInstance and (instanceType == "party" or instanceType == "raid") then
@@ -2532,6 +2628,16 @@ do
         lpend = true
         local function Go() lpend = false; pcall(UpdateBarsLive) end
         if C_Timer and C_Timer.After then C_Timer.After(0.1, Go) else Go() end
+    end)
+end
+do
+    -- Tod, Geist, Wiederbelebung: sofort umschalten
+    local df = CreateFrame("Frame")
+    for _, e in ipairs({ "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do pcall(df.RegisterEvent, df, e) end
+    df:SetScript("OnEvent", function(_, ev)
+        if Levelmate.SetRefreshReason then Levelmate.SetRefreshReason(ev == "PLAYER_DEAD" and L("Gestorben") or L("Wiederbelebt")) end
+        if Levelmate.InvalidatePreview then pcall(Levelmate.InvalidatePreview) end
+        if Levelmate.RequestRefresh then Levelmate.RequestRefresh(true) end
     end)
 end
 function Levelmate.RequestRefresh(now, delay)

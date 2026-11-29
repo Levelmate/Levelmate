@@ -215,3 +215,42 @@ f:SetScript("OnEvent", function(_, event)
         if On("autoRepair") then pcall(Repair) end
     end
 end)
+
+---------------------------------------------------------------------------
+-- Haltbarkeit: einmal warnen, wenn die Ausruestung unter 25 % (und 10 %) faellt.
+-- Kaputte Ausruestung = weniger Ruestung/Schaden = schneller tot.
+---------------------------------------------------------------------------
+do
+    local warned = 0   -- 0 = nichts, 25 = erste Warnung, 10 = zweite Warnung
+    local function LowestDurability()
+        local low
+        for slot = 1, 18 do
+            local ok, cur, max = pcall(GetInventoryItemDurability, slot)
+            if ok and cur and max and max > 0 then
+                local p = cur / max * 100
+                if not low or p < low then low = p end
+            end
+        end
+        return low
+    end
+    local function Check()
+        if DB().durabilityHint == false or not GetInventoryItemDurability then return end
+        local low = LowestDurability()
+        if not low then return end
+        if low >= 50 then warned = 0; return end
+        local step = (low <= 10 and 10) or (low <= 25 and 25) or nil
+        if not step or (warned ~= 0 and warned <= step) then return end
+        warned = step
+        local msg = step == 10
+            and string.format(L("Ausrüstung fast kaputt (%d %%) – bitte beim nächsten Händler reparieren!"), math.floor(low))
+            or string.format(L("Ausrüstung bei %d %% – beim nächsten Händler reparieren."), math.floor(low))
+        Print(msg)
+        if RaidNotice_AddMessage and RaidWarningFrame and ChatTypeInfo and ChatTypeInfo.RAID_WARNING then
+            pcall(RaidNotice_AddMessage, RaidWarningFrame, "Levelmate: " .. msg, ChatTypeInfo.RAID_WARNING)
+        end
+    end
+    Levelmate.CheckDurability = Check
+    local df = CreateFrame("Frame")
+    for _, e in ipairs({ "UPDATE_INVENTORY_DURABILITY", "PLAYER_ENTERING_WORLD" }) do pcall(df.RegisterEvent, df, e) end
+    df:SetScript("OnEvent", function() pcall(Check) end)
+end

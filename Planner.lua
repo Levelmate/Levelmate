@@ -714,13 +714,25 @@ local function Analyze(q)
         local anyNormal, anyElite = false, false
         local friendlyOnly, friendlyName = true, nil
         local letter = player.faction == "Alliance" and "A" or player.faction == "Horde" and "H" or "?"
-        for _, src in ipairs(DB.ItemSources(itemId)) do
+        local sources = DB.ItemSources(itemId)
+        -- Mittlere Dropchance aller Gegner mit Daten: Unterwegs erwischt man nicht nur
+        -- den Gegner mit der besten Chance, sondern was gerade da steht.
+        local avgChance
+        do
+            local sum, n = 0, 0
+            for _, src in ipairs(sources) do
+                if src.kind == "npc" and src.chance and src.chance > 0 then sum = sum + math.min(100, src.chance); n = n + 1 end
+            end
+            if n > 0 then avgChance = sum / n / 100 end
+        end
+        for _, src in ipairs(sources) do
             if src.kind == "npc" then
                 local n = DB.Npc(src.id)
                 if n then
                     AddPoints(t.points, n.points)
                     t.dungeonArea = t.dungeonArea or n.dungeonArea
                     local chance = (src.chance and src.chance > 0) and math.min(1, src.chance / 100) or CONFIG.defaultDrop
+                    if avgChance and src.chance and src.chance > 0 then chance = (chance + avgChance) / 2 end
                     local per = KillSeconds(n) / math.max(0.05, chance)
                     if (n.rank or 0) >= 1 then anyElite = true else anyNormal = true end
                     -- Freundliche NPCs "droppen" nichts: Gegenstand per Tausch/Herstellung.
@@ -1433,7 +1445,8 @@ end
 -- Vorgaenger rueckwaerts; out[#out] ist meist der Anfang der Kette.
 local function MissingChain(q, out, depth, seen)
     depth, seen = depth or 0, seen or {}
-    if depth > 8 or seen[q.id] then return out end
+    -- tief genug fuer lange Forever-Reihen (Krol'dok: 16 Quests bis zum Anfang)
+    if depth > 30 or seen[q.id] then return out end
     seen[q.id] = true
     local function Visit(id)
         local p = DB.Quest(id)
@@ -1579,7 +1592,7 @@ function P.DungeonOverview(all)
                     local sg = sa and (here and Nearest(here, sa.givers) or sa.givers[1])
                     table.insert(e.blocked, { q = q, why = why, chain = chain, start = start,
                         startMap = (start and inLog[start.id] and nil) or (sg and sg.map), startInLog = start and inLog[start.id] or nil,
-                        startPoint = sg, startItem = sa and sa.itemStart and true or nil,
+                        startPoint = sg, startItem = sa and sa.itemStart and true or nil, chainLen = #chain,
                         startGiver = sg and ((sa.giverNameOf and sa.giverNameOf[sg]) or sa.giverName) or nil })
                 elseif why and (why:find("^Vorquest") or why:find("^erst ab Quest") or why:find("^Hauptquest")) then
                     -- Teil einer Questreihe, die du noch nicht so weit hast: zaehlt zur
