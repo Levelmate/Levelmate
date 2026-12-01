@@ -20,8 +20,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag (z. B. v1.1.8)"
-        required: true
+        description: "Tag (z. B. v1.1.8) – leer lassen = aktueller Stand, Version aus Levelmate.toc"
+        required: false
+        default: ""
       dry_run:
         description: "Nur testen (nichts veröffentlichen)"
         type: boolean
@@ -38,16 +39,21 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
       - name: Tag bestimmen
         id: tag
         run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            if [ "${{ github.event_name }}" = "push" ]; then TAG="${{ github.ref_name }}"
+            else TAG="v$(grep -m1 '^## Version:' Levelmate.toc | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')"; fi
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ steps.tag.outputs.tag }}
+          echo "Version: ${TAG#v}"
 
       - name: Version in Levelmate.toc und Core.lua prüfen
         run: |
@@ -89,7 +95,7 @@ jobs:
           V="${{ steps.tag.outputs.version }}"
           mkdir -p "build/$ADDON"
           rsync -a --exclude '.git*' --exclude '.github' --exclude 'build' --exclude 'release' \
-                --exclude 'notes.md' --exclude '*.zip' ./ "build/$ADDON/"
+                --exclude 'notes.md' --exclude '*.zip' --exclude 'README.md' ./ "build/$ADDON/"
           (cd build && zip -qr "../$ADDON-$V.zip" "$ADDON")
           unzip -l "$ADDON-$V.zip" | tail -1
 
