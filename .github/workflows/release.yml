@@ -1,0 +1,139 @@
+# Levelmate – automatisch veröffentlichen
+#
+# Auslöser: ein Tag wie "v1.1.8" wird auf GitHub gepusht.
+# Dann: Version prüfen -> ZIP bauen -> GitHub-Release anlegen -> bei CurseForge hochladen.
+#
+# Einmalig nötig (macht der Autor selbst):
+#   GitHub -> Repository -> Settings -> Secrets and variables -> Actions -> "New repository secret"
+#   Name: CF_API_TOKEN   Wert: API-Token von https://authors.curseforge.com/account/api-tokens
+#
+# Optional (Settings -> Secrets and variables -> Actions -> Tab "Variables"):
+#   CF_GAME_VERSION  (Standard "1.60.1")   – Spielversion, wie CurseForge sie nennt
+#   CF_RELEASE_TYPE  (Standard "release")  – release / beta / alpha
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag (z. B. v1.1.8)"
+        required: true
+      dry_run:
+        description: "Nur testen (nichts veröffentlichen)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+env:
+  CF_PROJECT_ID: "1811853"
+  ADDON: "Levelmate"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tag bestimmen
+        id: tag
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+
+      - name: Version in Levelmate.toc und Core.lua prüfen
+        run: |
+          V="${{ steps.tag.outputs.version }}"
+          TOC=$(grep -m1 '^## Version:' Levelmate.toc | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')
+          CORE=$(grep -m1 'Levelmate.version = ' Core.lua | sed 's/.*"\(.*\)".*/\1/')
+          echo "Tag: $V | toc: $TOC | Core.lua: $CORE"
+          if [ "$TOC" != "$V" ] || [ "$CORE" != "$V" ]; then
+            echo "::error::Versionsnummern passen nicht zusammen (Tag $V, toc $TOC, Core.lua $CORE)."
+            exit 1
+          fi
+
+      - name: Lua-Syntax prüfen
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1 >/dev/null
+          for f in *.lua; do luac5.1 -p "$f" || exit 1; done
+          echo "Alle Lua-Dateien in Ordnung."
+
+      - name: Changelog-Abschnitt dieser Version herausziehen
+        run: |
+          V="${{ steps.tag.outputs.version }}"
+          if [ -f "release/curseforge-$V.md" ]; then
+            cp "release/curseforge-$V.md" notes.md
+          else
+            # Abschnitt "Levelmate X.Y.Z" bis zum nächsten "Levelmate ..." aus CHANGELOG.txt
+            awk -v v="Levelmate $V" '
+              $0 == v {on=1; print; next}
+              on && /^Levelmate [0-9]/ {exit}
+              on {print}' CHANGELOG.txt > notes.md
+          fi
+          if [ ! -s notes.md ]; then
+            echo "::error::Kein Changelog für $V gefunden (CHANGELOG.txt oder release/curseforge-$V.md)."
+            exit 1
+          fi
+          cat notes.md
+
+      - name: ZIP bauen
+        run: |
+          V="${{ steps.tag.outputs.version }}"
+          mkdir -p "build/$ADDON"
+          rsync -a --exclude '.git*' --exclude '.github' --exclude 'build' --exclude 'release' \
+                --exclude 'notes.md' --exclude '*.zip' ./ "build/$ADDON/"
+          (cd build && zip -qr "../$ADDON-$V.zip" "$ADDON")
+          unzip -l "$ADDON-$V.zip" | tail -1
+
+      - name: GitHub-Release anlegen
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T="${{ steps.tag.outputs.tag }}"; V="${{ steps.tag.outputs.version }}"
+          if gh release view "$T" >/dev/null 2>&1; then
+            gh release upload "$T" "$ADDON-$V.zip" --clobber
+          else
+            gh release create "$T" "$ADDON-$V.zip" --title "$ADDON $V" --notes-file notes.md
+          fi
+
+      - name: Bei CurseForge hochladen
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_GAME_VERSION: ${{ vars.CF_GAME_VERSION || '1.60.1' }}
+          CF_RELEASE_TYPE: ${{ vars.CF_RELEASE_TYPE || 'release' }}
+        run: |
+          set -e
+          V="${{ steps.tag.outputs.version }}"
+          if [ -z "$CF_API_TOKEN" ]; then
+            echo "::error::Secret CF_API_TOKEN fehlt – siehe Kommentar oben in dieser Datei."
+            exit 1
+          fi
+          # ID der Spielversion bei CurseForge nachschlagen
+          GV=$(curl -sf -H "X-Api-Token: $CF_API_TOKEN" https://wow.curseforge.com/api/game/versions \
+               | jq -r --arg n "$CF_GAME_VERSION" '[.[] | select(.name == $n)][0].id // empty')
+          if [ -z "$GV" ]; then
+            echo "::error::Spielversion '$CF_GAME_VERSION' bei CurseForge nicht gefunden."
+            exit 1
+          fi
+          echo "Spielversion '$CF_GAME_VERSION' = ID $GV, Token funktioniert."
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            echo "Testlauf: nichts hochgeladen. ZIP und Changelog wären bereit."
+            exit 0
+          fi
+          META=$(jq -n --rawfile cl notes.md --arg dn "$ADDON $V" --arg rt "$CF_RELEASE_TYPE" --argjson gv "$GV" \
+            '{changelog: $cl, changelogType: "text", displayName: $dn, gameVersions: [$gv], releaseType: $rt}')
+          RES=$(curl -s -w '\n%{http_code}' -H "X-Api-Token: $CF_API_TOKEN" \
+                -F "metadata=$META" -F "file=@$ADDON-$V.zip" \
+                "https://wow.curseforge.com/api/projects/$CF_PROJECT_ID/upload-file")
+          CODE=$(echo "$RES" | tail -1); BODY=$(echo "$RES" | head -n -1)
+          echo "CurseForge: HTTP $CODE $BODY"
+          [ "$CODE" = "200" ] || exit 1
