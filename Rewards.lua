@@ -233,7 +233,8 @@ function R.Gain(link)
     if not R.CanWear(info[12], info[13], cls, loc) then return nil end
     local sNew = Score(link, cls, level)
     if not sNew then return nil end
-    return sNew - EquippedScore(slots, cls, level, loc), loc
+    local old = EquippedScore(slots, cls, level, loc)
+    return sNew - old, loc, old
 end
 
 -- Kann deine Klasse das ueberhaupt tragen? (Ruestungsart, Waffengattung)

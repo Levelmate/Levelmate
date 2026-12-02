@@ -2130,7 +2130,10 @@ local function UpdateBar(plan)
         local test = Levelmate.Endgame and Levelmate.Endgame.TestMode() and level < 60
         panel.barLeft:SetText(string.format(L("Stufe |cfff2c14e%d|r"), test and 60 or level) .. (test and L(" |cffff8040(Test)|r") or TalentNote()))
         local rate = plan and plan.referenceXPPerMin or 0
-        panel.barRight:SetText(rate > 0 and string.format(L("Quests: ≈%s/Std."), Levelmate.Coins and Levelmate.Coins(rate * 60) or "?") or "")
+        local c = math.floor(rate * 60)
+        local short = (c >= 10000) and string.format("|cffffd700%dg|r %ds", math.floor(c / 10000), math.floor(c / 100) % 100)
+            or string.format("%ds %dc", math.floor(c / 100), c % 100)
+        panel.barRight:SetText(rate > 0 and string.format(L("Quests: ≈%s/Std."), short) or "")
         return
     end
     panel.bar:SetMinMaxValues(0, max)
@@ -3037,6 +3040,8 @@ SlashCmdList.LEVELMATE = function(msg)
         if Levelmate.Arrow.RefreshMap then Levelmate.Arrow.RefreshMap() end
     elseif (cmd == "60" or cmd == "test60") and Levelmate.Endgame then
         Levelmate.Endgame.Command(cmd)
+    elseif (cmd == "gear" or cmd == "upgrades") and Levelmate.Endgame then
+        Levelmate.Endgame.Gear.Command()
     elseif cmd == "ausgelassen" or cmd == "skipped" then
         Levelmate.ListSkipped()
     elseif cmd == "zurück" or cmd == "zurueck" or cmd == "back" or cmd == "zurückholen" or cmd == "zurueckholen" then

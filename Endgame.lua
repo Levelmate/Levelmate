@@ -273,3 +273,143 @@ function E.Command(m)
         return true
     end
 end
+
+---------------------------------------------------------------------------
+-- Gear-Planer: Welche Dungeon-Beute ist ein Upgrade fuer dich?
+-- Liest die Beute zur Laufzeit aus AtlasLoot (optional) und bewertet jedes Teil
+-- mit derselben Rechnung wie die Quest-Belohnungen (GearQuest, falls installiert).
+---------------------------------------------------------------------------
+local G = {}
+E.Gear = G
+local requested = {}
+local cache = {}
+
+local function Link(id)
+    local _, link = GetItemInfo(id)
+    if link then return link end
+    if not requested[id] then
+        requested[id] = true
+        if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id)
+        elseif GetItemInfo then GetItemInfo(id) end
+    end
+end
+
+--- Upgrades eines Dungeons. Rueckgabe: Liste, Anzahl noch ladender Gegenstaende, Grund
+-- Eintrag: { id, link, gain, rel, loc, boss, rate }
+function G.ForDungeon(e)
+    local A, R = Levelmate.Atlas, Levelmate.Rewards
+    if not (A and A.Installed() and R and R.Gain) then return nil, 0, "noatlas" end
+    local st = A.Ensure()
+    if st ~= "ok" then return nil, 0, st end
+    local key = tostring(e.area or e.name)
+    local c = cache[key]
+    if c and c.complete then return c.list, 0 end
+    local sections = A.ForDungeon(e.area, e.name, nil, e.atlasKey)
+    if not sections then return {}, 0, "nodata" end
+    local list, pending, seen = {}, 0, {}
+    for _, sec in ipairs(sections) do
+        for _, boss in ipairs(sec.bosses) do
+            for _, it in ipairs(boss.items) do
+                if not seen[it.id] then
+                    seen[it.id] = true
+                    local link = Link(it.id)
+                    if not link then
+                        pending = pending + 1
+                    else
+                        local gain, loc, old = R.Gain(link)
+                        if gain == nil and loc == nil then
+                            -- nicht tragbar oder Stats noch nicht da: nichts
+                        elseif gain and gain > 0.01 then
+                            list[#list + 1] = { id = it.id, link = link, gain = gain, loc = loc, boss = boss.name, rate = it.rate,
+                                                rel = (old and old > 0) and (gain / old) or nil }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(list, function(x, y) return x.gain > y.gain end)
+    cache[key] = { list = list, complete = pending == 0 }
+    return list, pending
+end
+
+--- Wertung eines Dungeons: Summe der Verbesserungen, gewichtet mit der Dropchance
+function G.Score(list)
+    local s = 0
+    for _, u in ipairs(list or {}) do s = s + u.gain * ((u.rate or 10) / 100) end
+    return s
+end
+
+--- Beste Dungeons fuer deine Ausruestung (nur passende Stufe)
+function G.Ranking()
+    local P = Levelmate.Planner
+    if not (P and P.DungeonOverview) then return {} end
+    local lvl = (P.player and P.player.level) or UnitLevel("player") or 1
+    local out, pending = {}, 0
+    for _, e in ipairs(P.DungeonOverview(true) or {}) do
+        if (e.min or 0) <= lvl + 2 and (e.max or 99) >= lvl - 8 then
+            local list, p = G.ForDungeon(e)
+            pending = pending + (p or 0)
+            if list and #list > 0 then out[#out + 1] = { e = e, list = list, score = G.Score(list) } end
+        end
+    end
+    table.sort(out, function(x, y) return x.score > y.score end)
+    return out, pending
+end
+
+function G.Invalidate() cache = {} end
+
+-- Ausruestung gewechselt oder Gegenstandsdaten nachgeladen: neu rechnen
+do
+    local f = CreateFrame("Frame")
+    pcall(f.RegisterEvent, f, "PLAYER_EQUIPMENT_CHANGED")
+    pcall(f.RegisterEvent, f, "GET_ITEM_INFO_RECEIVED")
+    local pend = false
+    f:SetScript("OnEvent", function(_, ev, id)
+        if ev == "GET_ITEM_INFO_RECEIVED" and not requested[tonumber(id) or 0] then return end
+        G.Invalidate()
+        if pend then return end
+        pend = true
+        local function Go()
+            pend = false
+            if G.onChange then pcall(G.onChange) end
+        end
+        if C_Timer and C_Timer.After then C_Timer.After(0.5, Go) else Go() end
+    end)
+end
+
+local function Pct(u)
+    if u.rel then return string.format("+%d %%", math.floor(u.rel * 100 + 0.5)) end
+    return L("neu")
+end
+G.Pct = Pct
+
+--- /lm gear: beste Dungeons im Chat
+function G.Command()
+    local A = Levelmate.Atlas
+    if not (A and A.Installed()) then
+        Print(L("Für den Gear-Planer brauchst du AtlasLoot (z. B. AtlasLoot Continued). Levelmate liest daraus die Beute der Bosse."))
+        return
+    end
+    local ranking, pending = G.Ranking()
+    if pending > 0 and #ranking == 0 then
+        Print(L("Gegenstandsdaten werden geladen – versuch es in ein paar Sekunden noch einmal."))
+        return
+    end
+    if #ranking == 0 then
+        Print(L("Keine Upgrades in den Dungeons deiner Stufe gefunden – deine Ausrüstung ist dafür schon gut."))
+        return
+    end
+    Print(L("Beste Dungeons für deine Ausrüstung:"))
+    for i = 1, math.min(5, #ranking) do
+        local r = ranking[i]
+        local top = {}
+        for k = 1, math.min(3, #r.list) do
+            local u = r.list[k]
+            top[#top + 1] = string.format("%s %s", u.link, Pct(u))
+        end
+        Print(string.format(L("  %d. %s – %d Upgrades: %s"), i, r.e.name, #r.list, table.concat(top, ", ")))
+    end
+    if pending > 0 then Print(L("(Ein paar Gegenstände werden noch geladen – die Liste kann sich noch ändern.)")) end
+    Print(L("Details im Dungeon-Fenster, Reiter \"Upgrades\"."))
+end
