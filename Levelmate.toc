@@ -28,6 +28,7 @@ DungeonUI.lua
 Extras.lua
 Comfort.lua
 Rewards.lua
+Endgame.lua
 QuestMobs.lua
 Bags.lua
 Minimap.lua

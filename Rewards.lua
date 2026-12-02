@@ -221,6 +221,49 @@ local function EquippedScore(slots, cls, level, loc)
     return worst or 0
 end
 
+--- Verbesserung eines Gegenstands gegenueber deiner Ausruestung (Gear-Planer).
+--- Rueckgabe: Gewinn (>0 = Upgrade), Ausruestungsort; nil = nicht tragbar/noch nicht geladen
+function R.Gain(link)
+    if not link then return nil end
+    local info = { GetItemInfo(link) }
+    local loc = info[9]
+    local slots = loc and SLOTS[loc]
+    if not slots then return nil end
+    local cls, level = Class(), UnitLevel("player") or 1
+    if not R.CanWear(info[12], info[13], cls, loc) then return nil end
+    local sNew = Score(link, cls, level)
+    if not sNew then return nil end
+    return sNew - EquippedScore(slots, cls, level, loc), loc
+end
+
+-- Kann deine Klasse das ueberhaupt tragen? (Ruestungsart, Waffengattung)
+local WEAPONS = {  -- Waffen-Unterklassen (classID 2), die die Klasse lernen kann
+    WARRIOR = { [0]=1,[1]=1,[2]=1,[3]=1,[4]=1,[5]=1,[6]=1,[7]=1,[8]=1,[10]=1,[13]=1,[15]=1,[16]=1,[18]=1 },
+    PALADIN = { [0]=1,[1]=1,[4]=1,[5]=1,[6]=1,[7]=1,[8]=1 },
+    HUNTER  = { [0]=1,[1]=1,[2]=1,[3]=1,[6]=1,[7]=1,[8]=1,[10]=1,[13]=1,[15]=1,[18]=1 },
+    ROGUE   = { [0]=1,[2]=1,[3]=1,[4]=1,[7]=1,[13]=1,[15]=1,[16]=1,[18]=1 },
+    PRIEST  = { [4]=1,[10]=1,[15]=1,[19]=1 },
+    SHAMAN  = { [0]=1,[1]=1,[4]=1,[5]=1,[10]=1,[13]=1,[15]=1 },
+    MAGE    = { [7]=1,[10]=1,[15]=1,[19]=1 },
+    WARLOCK = { [7]=1,[10]=1,[15]=1,[19]=1 },
+    DRUID   = { [4]=1,[5]=1,[6]=1,[10]=1,[13]=1,[15]=1 },
+}
+local ARMORMAX = { WARRIOR = 4, PALADIN = 4, HUNTER = 3, SHAMAN = 3, ROGUE = 2, DRUID = 2, PRIEST = 1, MAGE = 1, WARLOCK = 1 }
+function R.CanWear(classID, subID, cls, loc)
+    cls = cls or Class()
+    if classID == 2 then
+        local t = WEAPONS[cls]
+        return not t or t[subID] == 1
+    end
+    if classID == 4 then
+        if subID == 6 then return cls == "WARRIOR" or cls == "PALADIN" or cls == "SHAMAN" end   -- Schilde
+        if subID and subID >= 1 and subID <= 4 and not NOARMORTYPE[loc] then
+            return subID <= (ARMORMAX[cls] or 1)
+        end
+    end
+    return true
+end
+
 --- Beste Wahl unter den Belohnungen: index, Art ("upgrade"/"gold"), Gegenstands-Link
 function R.Best(kind)
     kind = kind or "choice"

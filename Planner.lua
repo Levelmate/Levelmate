@@ -115,6 +115,8 @@ end
 local player = {}
 local function UpdatePlayer()
     player.level = UnitLevel("player") or 1
+    -- Testmodus /lm test60: rechnen, als waerst du 60
+    if Levelmate.Endgame and Levelmate.Endgame.PlanLevel then player.level = Levelmate.Endgame.PlanLevel(player.level) end
     player.raceID = select(3, UnitRace("player")) or 0
     player.classID = select(3, UnitClass("player")) or 0
     player.faction = UnitFactionGroup("player")
@@ -1200,6 +1202,10 @@ end
 -- Bewertung
 ---------------------------------------------------------------------------
 local function QuestXP(q)
+    -- Stufe 60: keine XP mehr - Quests nach Gold bewerten (Kupfer statt XP)
+    if player.level >= 60 and Levelmate.Endgame and Levelmate.Endgame.QuestValue then
+        return Levelmate.Endgame.QuestValue(q, inLog and inLog[q.id] ~= nil) or 0
+    end
     return ScaledXP(q.baseXP, q.questLevel, player.level)
 end
 
