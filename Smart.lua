@@ -203,6 +203,17 @@ function Levelmate.Smart.ReleaseIfReady(questID, ready)
     return false
 end
 
+-- Fertige Quest auf "Spaeter" (nicht dauerhaft uebersprungen) und du bist beim
+-- Abgabe-NPC: wieder freigeben, statt erst nach einem halben Level
+function Levelmate.Smart.ReleaseNearTurnIn(questID)
+    local v = questID and Deferred()[questID]
+    if type(v) == "table" and not v.perm then
+        Deferred()[questID] = nil
+        return true
+    end
+    return false
+end
+
 -- Fuer den Fehlerbericht: zurueckgestellte und uebersprungene Quests
 function Levelmate.Smart.DeferredList()
     local later, perm = {}, {}

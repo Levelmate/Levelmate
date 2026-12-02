@@ -2314,6 +2314,16 @@ function P.Plan(modeKey, state)
         local skipReason
         if c.live and c.live.status == Levelmate.Quests.STATUS_READY and Levelmate.Smart and Levelmate.Smart.ReleaseIfReady then
             Levelmate.Smart.ReleaseIfReady(c.q.id, true)
+            -- fertige Quest auf "Spaeter", aber du stehst beim Abgabe-NPC (<= 100 m):
+            -- dann gleich wieder vorschlagen (nur bei der echten Planung, nicht in der Vorschau)
+            if not state and here and Levelmate.Smart.ReleaseNearTurnIn then
+                for _, pt in ipairs(Analyze(c.q).finishers) do
+                    if pt.map == here.map and Yards(here, pt) <= 100 then
+                        Levelmate.Smart.ReleaseNearTurnIn(c.q.id)
+                        break
+                    end
+                end
+            end
         end
         if Levelmate.Smart and Levelmate.Smart.IsDeferred({ questID = c.q.id }) then
             skipReason = (Levelmate.Smart.IsPermanent and Levelmate.Smart.IsPermanent(c.q.id))
