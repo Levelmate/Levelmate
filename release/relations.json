@@ -1,0 +1,7 @@
+[
+  { "slug": "questiedb", "type": "requiredDependency" },
+  { "slug": "gearquest-forever", "type": "optionalDependency" },
+  { "slug": "atlasloot-continued", "type": "optionalDependency" },
+  { "slug": "bagnon", "type": "optionalDependency" },
+  { "slug": "baganator", "type": "optionalDependency" }
+]
