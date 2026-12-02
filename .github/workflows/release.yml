@@ -131,15 +131,28 @@ jobs:
             exit 1
           fi
           echo "Spielversion '$CF_GAME_VERSION' = ID $GV, Token funktioniert."
+          [ -f release/relations.json ] && echo "Relations: $(jq -c '.' release/relations.json)"
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
             echo "Testlauf: nichts hochgeladen. ZIP und Changelog wären bereit."
             exit 0
           fi
-          META=$(jq -n --rawfile cl notes.md --arg dn "$ADDON $V" --arg rt "$CF_RELEASE_TYPE" --argjson gv "$GV" \
-            '{changelog: $cl, changelogType: "text", displayName: $dn, gameVersions: [$gv], releaseType: $rt}')
-          RES=$(curl -s -w '\n%{http_code}' -H "X-Api-Token: $CF_API_TOKEN" \
-                -F "metadata=$META" -F "file=@$ADDON-$V.zip" \
-                "https://wow.curseforge.com/api/projects/$CF_PROJECT_ID/upload-file")
-          CODE=$(echo "$RES" | tail -1); BODY=$(echo "$RES" | head -n -1)
-          echo "CurseForge: HTTP $CODE $BODY"
+          # Relations (Pflicht/optional) aus release/relations.json, z. B.
+          #   [{"slug": "questiedb", "type": "requiredDependency"}, {"slug": "bagnon", "type": "optionalDependency"}]
+          REL='[]'
+          if [ -f release/relations.json ]; then REL=$(jq -c '.' release/relations.json); fi
+          upload() {
+            META=$(jq -n --rawfile cl notes.md --arg dn "$ADDON $V" --arg rt "$CF_RELEASE_TYPE" --argjson gv "$GV" --argjson rel "$1" \
+              '{changelog: $cl, changelogType: "text", displayName: $dn, gameVersions: [$gv], releaseType: $rt}
+               + (if ($rel | length) > 0 then {relations: {projects: $rel}} else {} end)')
+            RES=$(curl -s -w '\n%{http_code}' -H "X-Api-Token: $CF_API_TOKEN" \
+                  -F "metadata=$META" -F "file=@$ADDON-$V.zip" \
+                  "https://wow.curseforge.com/api/projects/$CF_PROJECT_ID/upload-file")
+            CODE=$(echo "$RES" | tail -1); BODY=$(echo "$RES" | head -n -1)
+            echo "CurseForge: HTTP $CODE $BODY"
+          }
+          upload "$REL"
+          if [ "$CODE" != "200" ] && [ "$REL" != "[]" ]; then
+            echo "::warning::CurseForge hat die Relations abgelehnt – lade ohne Relations hoch. Bitte release/relations.json prüfen."
+            upload '[]'
+          fi
           [ "$CODE" = "200" ] || exit 1
