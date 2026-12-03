@@ -569,12 +569,15 @@ Toggle("Quest-Gegenstände in den Taschen markieren", "Haken = gebraucht, X = ka
     function(v) Levelmate_DB.bagHint = v and true or false
         if Levelmate.Bags and Levelmate.Bags.SoonBags then Levelmate.Bags.SoonBags() end
         if Levelmate.Bags and Levelmate.Bags.RefreshBaganator then Levelmate.Bags.RefreshBaganator() end end)
-Toggle("Buff-Erinnerung", "Klassen-Buff läuft gleich aus oder fehlt (auch bei Gruppenmitgliedern), Waffen-Gifte/-Öle",
+Toggle("Buff-Erinnerung", "Klassen-Buff läuft gleich aus oder fehlt, auch bei Gruppenmitgliedern",
     function() return Levelmate_DB.buffWarn ~= false end,
     function(v) Levelmate_DB.buffWarn = v and true or false end)
 Toggle("   Ton bei Buff-Erinnerung", nil,
     function() return Levelmate_DB.buffSound ~= false end,
     function(v) Levelmate_DB.buffSound = v and true or false end)
+Toggle("   auch Waffen-Gifte, Wetzsteine und Öle", "Warnung kurz bevor sie auf der Waffe auslaufen",
+    function() return Levelmate_DB.weaponWarn == true end,
+    function(v) Levelmate_DB.weaponWarn = v and true or false end)
 Toggle("Warnung bei kaputter Ausrüstung", "einmal bei 25 % und bei 10 % Haltbarkeit: bitte reparieren",
     function() return Levelmate_DB.durabilityHint ~= false end,
     function(v) Levelmate_DB.durabilityHint = v and true or false end)

@@ -3,8 +3,8 @@
 --    (z. B. Priester: Machtwort: Seelenstärke, Inneres Feuer; Magier: Arkane Intelligenz, Rüstung)
 --  * Gruppen-Buffs (Seelenstärke, Arkane Intelligenz, Mal der Wildnis, Göttlicher Willen):
 --    meldet, bei wem in der Gruppe der Buff fehlt
---  * Waffen-Verzauberungen (Gifte, Wetzsteine, Öle, Schamanen-Waffenzauber): Warnung,
---    wenn sie gleich auslaufen
+--  * Optional (Standard aus): Waffen-Gifte, Wetzsteine, Öle – Warnung, wenn sie gleich
+--    auslaufen. Nicht für Schamanen (Waffenzauber halten nur 5 Minuten).
 -- Nur außerhalb des Kampfes, nicht tot, nicht auf dem Flugpfad. Abschaltbar: /lm buffs
 
 Levelmate = Levelmate or {}
@@ -155,7 +155,9 @@ local function Usable(unit)
 end
 
 local function CheckWeapons()
-    if not GetWeaponEnchantInfo then return end
+    -- eigener Schalter, Standard aus; Schamanen nicht (Waffenzauber halten nur 5 Minuten)
+    if DB().weaponWarn ~= true or not GetWeaponEnchantInfo then return end
+    if UnitClass and select(2, UnitClass("player")) == "SHAMAN" then return end
     local ok, hasM, expM, _, _, hasO, expO = pcall(GetWeaponEnchantInfo)
     if not ok then return end
     for _, w in ipairs({ { "wmain", hasM, expM, L("Haupthand") }, { "woff", hasO, expO, L("Nebenhand") } }) do
