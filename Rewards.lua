@@ -231,6 +231,12 @@ function R.Gain(link)
     if not slots then return nil end
     local cls, level = Class(), UnitLevel("player") or 1
     if not R.CanWear(info[12], info[13], cls, loc) then return nil end
+    -- Nebenhand/Schild/Kugel nur sinnvoll, wenn keine Zweihandwaffe getragen wird
+    if slots[1] == 17 then
+        local main = GetInventoryItemLink("player", 16)
+        local mloc = main and select(9, GetItemInfo(main))
+        if mloc == "INVTYPE_2HWEAPON" then return nil end
+    end
     local sNew = Score(link, cls, level)
     if not sNew then return nil end
     local old = EquippedScore(slots, cls, level, loc)

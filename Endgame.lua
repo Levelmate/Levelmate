@@ -387,6 +387,8 @@ do
 end
 
 local function Pct(u)
+    -- sehr schwacher alter Gegenstand -> riesige Prozente sagen nichts; ab +300 % gedeckelt
+    if u.rel and u.rel >= 3 then return L("viel besser") end
     if u.rel then return string.format("+%d %%", math.floor(u.rel * 100 + 0.5)) end
     return L("neu")
 end
