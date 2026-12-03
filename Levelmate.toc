@@ -27,6 +27,7 @@ AtlasLink.lua
 DungeonUI.lua
 Extras.lua
 Comfort.lua
+Buffs.lua
 Rewards.lua
 Endgame.lua
 QuestMobs.lua

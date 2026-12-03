@@ -1,4 +1,5 @@
 Levelmate 1.2.0 (in Arbeit – Zweig claude/endgame)
+- Neu: Buff-Erinnerung (Komfort): warnt mit Ton, wenn ein Klassen-Buff gleich ausläuft oder fehlt – auch bei Gruppenmitgliedern (Seelenstärke, Arkane Intelligenz, Mal der Wildnis …) und bei Waffen-Giften/-Ölen. /lm buffs schaltet sie an/aus.
 =================================================
 
 Neu: Levelmate ab Stufe 60

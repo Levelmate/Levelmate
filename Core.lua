@@ -3042,6 +3042,8 @@ SlashCmdList.LEVELMATE = function(msg)
         if Levelmate.Arrow.RefreshMap then Levelmate.Arrow.RefreshMap() end
     elseif (cmd == "60" or cmd == "test60") and Levelmate.Endgame then
         Levelmate.Endgame.Command(cmd)
+    elseif (cmd == "buffs" or cmd == "buff") and Levelmate.Buffs then
+        Levelmate.Buffs.Toggle()
     elseif (cmd == "gear" or cmd == "upgrades") and Levelmate.Endgame then
         Levelmate.Endgame.Gear.Command()
     elseif cmd == "ausgelassen" or cmd == "skipped" then
