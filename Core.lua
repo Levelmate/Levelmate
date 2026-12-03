@@ -2,7 +2,7 @@ local addonName = ...
 local L = Levelmate.L
 Levelmate = Levelmate or {}
 Levelmate.name = addonName
-Levelmate.version = "1.1.8"
+Levelmate.version = "1.2.0"
 
 local function Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage(L("|cff66ccffLevelmate|r: ") .. tostring(msg))
@@ -1904,9 +1904,23 @@ local function MedianRate(plan)
     medianCache[plan] = m
     return m
 end
+local function GoldRatingText(act, plan, c)
+    -- Stufe 60: Wert ist Gold (Kupfer) statt XP
+    local _, src = Levelmate.Endgame.QuestMoney(c.q, c.live ~= nil)
+    local est = (src == "geschätzt") and L(" (geschätzt)") or ""
+    local money = Levelmate.Coins and Levelmate.Coins(c.xp) or tostring(c.xp)
+    if act.kind == "TURNIN" then return string.format(L("|cff40ff40Belohnung abholen|r  |cff888888·|r  ≈%s%s"), money, est) end
+    local rate = c.xpPerMin or 0
+    local mins = (rate > 0) and (c.xp / rate) or nil
+    if mins then return string.format(L("≈%s%s · ~%d min"), money, est, math.max(1, math.floor(mins + 0.5))) end
+    return string.format("≈%s%s", money, est)
+end
 local function RatingText(act, plan)
     local c = act and act.c
     if not c or not c.xp or c.xp <= 0 or act.kind == "ABANDON" then return "" end
+    if Levelmate.Endgame and Levelmate.Endgame.Active() and Levelmate.Planner.player and (Levelmate.Planner.player.level or 0) >= 60 then
+        return GoldRatingText(act, plan, c)
+    end
     local est = (c.q and c.q.xpSource == "geschätzt" and not c.live) and L(" (geschätzt)") or ""
     -- Abgeben lohnt sich immer - die Arbeit ist ja schon getan.
     if act.kind == "TURNIN" then return string.format(L("|cff40ff40Belohnung abholen|r  |cff888888·|r  ≈%d XP%s"), math.floor(c.xp), est) end
@@ -2111,10 +2125,15 @@ local function UpdateBar(plan)
     local level = UnitLevel("player") or 1
     local xp = UnitXP and UnitXP("player") or 0
     local max = UnitXPMax and UnitXPMax("player") or 0
-    if level >= 60 or max <= 0 then
+    if level >= 60 or max <= 0 or (Levelmate.Endgame and Levelmate.Endgame.TestMode()) then
         panel.bar:SetMinMaxValues(0, 1); panel.bar:SetValue(1)
-        panel.barLeft:SetText(string.format(L("Stufe |cfff2c14e%d|r"), level) .. TalentNote())
-        panel.barRight:SetText("")
+        local test = Levelmate.Endgame and Levelmate.Endgame.TestMode() and level < 60
+        panel.barLeft:SetText(string.format(L("Stufe |cfff2c14e%d|r"), test and 60 or level) .. (test and L(" |cffff8040(Test)|r") or TalentNote()))
+        local rate = plan and plan.referenceXPPerMin or 0
+        local c = math.floor(rate * 60)
+        local short = (c >= 10000) and string.format("|cffffd700%dg|r %ds", math.floor(c / 10000), math.floor(c / 100) % 100)
+            or string.format("%ds %dc", math.floor(c / 100), c % 100)
+        panel.barRight:SetText(rate > 0 and string.format(L("Quests: ≈%s/Std."), short) or "")
         return
     end
     panel.bar:SetMinMaxValues(0, max)
@@ -2265,6 +2284,8 @@ end
 -- Hinweis im Chat, sobald eine neue Klassenquest verfuegbar ist (einmal je Quest)
 local function AnnounceClassQuests(plan)
     if not Levelmate.Planner.ClassQuestsOn() or (Levelmate_DB and Levelmate_DB.classNotify == false) then return end
+    -- im Testmodus Stufe 60 keine Meldungen ueber "neue" 60er-Klassenquests
+    if Levelmate.Endgame and Levelmate.Endgame.TestMode() then return end
     if not Levelmate.Planner.poolReady then return end
     local seen = CharDB()
     seen.seenClassQuests = seen.seenClassQuests or {}
@@ -3019,6 +3040,12 @@ SlashCmdList.LEVELMATE = function(msg)
         Levelmate_DB.mapRoute = (Levelmate_DB.mapRoute == false) and true or false
         Print(Levelmate_DB.mapRoute and L("Route auf der Weltkarte eingeblendet.") or L("Route auf der Weltkarte ausgeblendet."))
         if Levelmate.Arrow.RefreshMap then Levelmate.Arrow.RefreshMap() end
+    elseif (cmd == "60" or cmd == "test60") and Levelmate.Endgame then
+        Levelmate.Endgame.Command(cmd)
+    elseif (cmd == "buffs" or cmd == "buff") and Levelmate.Buffs then
+        Levelmate.Buffs.Toggle()
+    elseif (cmd == "gear" or cmd == "upgrades") and Levelmate.Endgame then
+        Levelmate.Endgame.Gear.Command()
     elseif cmd == "ausgelassen" or cmd == "skipped" then
         Levelmate.ListSkipped()
     elseif cmd == "zurück" or cmd == "zurueck" or cmd == "back" or cmd == "zurückholen" or cmd == "zurueckholen" then

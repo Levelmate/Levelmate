@@ -132,7 +132,8 @@ dSub:SetPoint("TOPLEFT", dTitle, "BOTTOMLEFT", 0, -3)
 dSub:SetPoint("RIGHT", detail, "RIGHT", -12, 0)
 dSub:SetJustifyH("LEFT")
 
-local TABS = { { key = "overview", label = "Übersicht" }, { key = "bosses", label = "Bosse" }, { key = "loot", label = "Beute" } }
+local TABS = { { key = "overview", label = "Übersicht" }, { key = "bosses", label = "Bosse" }, { key = "loot", label = "Beute" },
+               { key = "upgrades", label = "Upgrades" } }
 local tabButtons = {}
 for i, t in ipairs(TABS) do
     local b = CreateFrame("Button", nil, detail)
@@ -938,6 +939,42 @@ local function ShowLoot(e, key)
     end
 end
 
+-- Reiter "Upgrades": Beute dieses Dungeons, die fuer dich besser waere
+local function ShowUpgrades(e)
+    local G = Levelmate.Endgame and Levelmate.Endgame.Gear
+    local list, pending, why = nil, 0, nil
+    if G then list, pending, why = G.ForDungeon(e) end
+    if why == "noatlas" or not G then
+        Add({ text = L("Für den Gear-Planer brauchst du AtlasLoot (z. B. AtlasLoot Continued). Levelmate liest daraus die Beute der Bosse."),
+              textColor = { 1, 0.82, 0 } })
+        return
+    elseif why == "combat" then
+        Add({ text = L("AtlasLoot-Beute wird nach dem Kampf geladen."), small = true, textColor = { 1, 0.82, 0 } })
+        return
+    elseif why == "nodata" or (why and not list) then
+        Add({ text = L("AtlasLoot kennt für diesen Dungeon noch keine Beute."), textColor = { 0.7, 0.7, 0.7 } })
+        return
+    end
+    Add({ text = L("Beute, die besser ist als deine Ausrüstung – sortiert nach Verbesserung. Bewertet wie bei den Quest-Belohnungen (mit GearQuest, falls installiert)."),
+          small = true, textColor = { 0.65, 0.65, 0.65 } })
+    if pending > 0 then
+        pendingItems = true
+        Add({ text = string.format(L("%d Gegenstände werden noch geladen …"), pending), small = true, textColor = { 1, 0.82, 0 } })
+    end
+    if #list == 0 then
+        if pending == 0 then
+            Add({ text = L("Keine Upgrades hier – deine Ausrüstung ist für diesen Dungeon schon gut."), textColor = { 0.4, 0.85, 0.4 }, gap = 6 })
+        end
+        return
+    end
+    for _, u in ipairs(list) do
+        local text, icon = ItemLine(u.id)
+        local rate = u.rate and ((u.rate >= 10 and string.format("%d%%", math.floor(u.rate + 0.5))) or string.format("%.1f%%", u.rate))
+        local right = "|cff40ff40" .. G.Pct(u) .. "|r" .. (rate and ("  |cffaaaaaa" .. rate .. "|r") or "")
+        LootRow(u.id, text .. "  |cff888888" .. (u.boss or "") .. "|r", icon, right)
+    end
+end
+
 ---------------------------------------------------------------------------
 -- Anordnen
 ---------------------------------------------------------------------------
@@ -1064,6 +1101,7 @@ function Levelmate.DungeonLayout()
     dSub:SetText(table.concat(parts, " · "))
     if tab == "bosses" then ShowBosses(sel, key)
     elseif tab == "loot" then ShowLoot(sel, key)
+    elseif tab == "upgrades" then ShowUpgrades(sel)
     else ShowOverview(sel) end
     Finish()
 

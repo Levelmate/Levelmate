@@ -1,3 +1,24 @@
+Levelmate 1.2.0
+===============
+
+Neu: Buff-Erinnerung
+- In den Komfort-Einstellungen: warnt mit Ton, wenn ein Klassen-Buff gleich ausläuft oder fehlt – auch bei Gruppenmitgliedern (Seelenstärke, Arkane Intelligenz, Mal der Wildnis …). Optional (Standard aus): Waffen-Gifte, Wetzsteine und Öle. /lm buffs schaltet sie an/aus.
+
+Neu: Levelmate ab Stufe 60
+- Feier zu Stufe 60: Glückwunsch-Fenster mit Spielzeit, abgeschlossenen Quests und deinen
+  Dungeon-Läufen. Jederzeit wieder: /lm 60
+- Gold statt XP: Auf 60 gibt es keine XP mehr (und Forever wandelt XP nicht in Gold um). Levelmate
+  bewertet Quests dann nach ihrem Gold. Den echten Betrag liest es bei Quests im Log direkt aus dem
+  Spiel und merkt sich beim Abgeben, was eine Quest gebracht hat. Die Leiste zeigt Gold pro Stunde.
+- Gear-Planer: Neuer Reiter "Upgrades" im Dungeon-Fenster zeigt Beute, die besser ist als deine
+  Ausrüstung – mit Boss, Dropchance und Verbesserung in Prozent. /lm gear nennt die 5 Dungeons
+  mit den meisten Upgrades. Braucht AtlasLoot; bewertet wie die Quest-Belohnungen (GearQuest,
+  falls installiert). Funktioniert auch schon beim Leveln.
+- Testmodus: /lm test60 zeigt den 60er-Modus, auch wenn du noch nicht 60 bist.
+
+Verbessert
+- PvP-/Duell-Quests (z. B. "Feld der Ehre") kommen nicht mehr in die Route.
+
 Levelmate 1.1.8
 ===============
 

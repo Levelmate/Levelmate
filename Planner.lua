@@ -115,6 +115,8 @@ end
 local player = {}
 local function UpdatePlayer()
     player.level = UnitLevel("player") or 1
+    -- Testmodus /lm test60: rechnen, als waerst du 60
+    if Levelmate.Endgame and Levelmate.Endgame.PlanLevel then player.level = Levelmate.Endgame.PlanLevel(player.level) end
     player.raceID = select(3, UnitRace("player")) or 0
     player.classID = select(3, UnitClass("player")) or 0
     player.faction = UnitFactionGroup("player")
@@ -1199,7 +1201,26 @@ end
 ---------------------------------------------------------------------------
 -- Bewertung
 ---------------------------------------------------------------------------
+--- Duell-/PvP-Quest (z. B. Forever "Feld der Ehre: Gewinnt 10 Duelle")
+local duelCache = {}
+function P.IsDuelQuest(q)
+    if not q then return false end
+    local v = duelCache[q.id]
+    if v == nil then
+        local t = q.objectivesText
+        t = type(t) == "table" and table.concat(t, " ") or (t or "")
+        t = string.lower(t)
+        v = (t:find("duell") or t:find("duel") or t:find("ehrenhafte siege") or t:find("honorable kill")) and true or false
+        duelCache[q.id] = v
+    end
+    return v
+end
+
 local function QuestXP(q)
+    -- Stufe 60: keine XP mehr - Quests nach Gold bewerten (Kupfer statt XP)
+    if player.level >= 60 and Levelmate.Endgame and Levelmate.Endgame.QuestValue then
+        return Levelmate.Endgame.QuestValue(q, inLog and inLog[q.id] ~= nil) or 0
+    end
     return ScaledXP(q.baseXP, q.questLevel, player.level)
 end
 
@@ -2338,6 +2359,9 @@ function P.Plan(modeKey, state)
         elseif c.live and c.live.status ~= Levelmate.Quests.STATUS_READY and ExclusiveDone(c.q.id) then
             -- Gegenstueck schon erledigt (z. B. Magram-Allianz abgegeben -> Gelkis-Allianz)
             skipReason = "schließt sich mit Quest " .. ExclusiveDone(c.q.id) .. " aus"
+        elseif not c.live and P.IsDuelQuest(c.q) then
+            -- PvP-/Duell-Wochenquests (z. B. "Feld der Ehre"): keine Route-Quest
+            skipReason = "PvP-Quest (Duelle)"
         elseif c.isDungeon and not mode.dungeons and not P.IsFocusDungeonQuest(c) then
             skipReason = "Dungeonquest (" .. (c.a.dungeonName or "Dungeon") .. ")"
         elseif c.dungeonTag and not mode.dungeons and not P.IsFocusDungeonQuest(c) then
