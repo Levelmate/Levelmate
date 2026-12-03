@@ -219,14 +219,22 @@ function E.ShowCelebration()
         local ok, t = pcall(C_QuestLog.GetAllCompletedQuestIDs)
         if ok and type(t) == "table" then nQuests = #t end
     end
+    -- Dungeon-Laeufe: auch die, die das Dungeon-Fenster schon frueher gezaehlt hat
+    local runs = 0
+    for _, r in pairs(CharDB().dungeonRuns or {}) do runs = runs + (r.n or 0) end
+    runs = math.max(runs, j.dungeons or 0)
     local rows = {
         { L("Gesamte Spielzeit"), played and FmtPlayed(played) or L("wird abgefragt …") },
         { L("Quests abgeschlossen"), nQuests and tostring(nQuests) or "?" },
-        { L("Dungeons besucht (mit Levelmate)"), tostring(j.dungeons or 0) },
-        { L("Quests mit Levelmate"), tostring(j.quests or 0) },
-        { L("Levelmate dabei seit"), string.format(L("Stufe %d"), j.fromLevel or 1) },
+        { L("Dungeons gelaufen"), tostring(runs) },
     }
-    for i, r in ipairs(rows) do f.rows[i].a:SetText(r[1]); f.rows[i].b:SetText(r[2]) end
+    -- erst zeigen, wenn Levelmate die Reise eine Weile begleitet hat
+    if (j.quests or 0) > 0 then rows[#rows + 1] = { L("Quests mit Levelmate seit dem 1.2.0-Update"), tostring(j.quests) } end
+    if (j.fromLevel or lvl) < lvl then rows[#rows + 1] = { L("Levelmate dabei seit"), string.format(L("Stufe %d"), j.fromLevel) } end
+    for i = 1, #f.rows do
+        local r = rows[i]
+        f.rows[i].a:SetText(r and r[1] or ""); f.rows[i].b:SetText(r and r[2] or "")
+    end
     f.next:SetText(L("Wie geht's weiter? Levelmate zeigt dir ab jetzt Quests nach Gold statt XP und im Dungeon-Fenster, wo deine Ausrüstungs-Upgrades droppen (Reiter \"Upgrades\")."))
     f:Show()
     if not played and RequestTimePlayed then

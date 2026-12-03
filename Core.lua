@@ -2284,6 +2284,8 @@ end
 -- Hinweis im Chat, sobald eine neue Klassenquest verfuegbar ist (einmal je Quest)
 local function AnnounceClassQuests(plan)
     if not Levelmate.Planner.ClassQuestsOn() or (Levelmate_DB and Levelmate_DB.classNotify == false) then return end
+    -- im Testmodus Stufe 60 keine Meldungen ueber "neue" 60er-Klassenquests
+    if Levelmate.Endgame and Levelmate.Endgame.TestMode() then return end
     if not Levelmate.Planner.poolReady then return end
     local seen = CharDB()
     seen.seenClassQuests = seen.seenClassQuests or {}

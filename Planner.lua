@@ -1201,6 +1201,21 @@ end
 ---------------------------------------------------------------------------
 -- Bewertung
 ---------------------------------------------------------------------------
+--- Duell-/PvP-Quest (z. B. Forever "Feld der Ehre: Gewinnt 10 Duelle")
+local duelCache = {}
+function P.IsDuelQuest(q)
+    if not q then return false end
+    local v = duelCache[q.id]
+    if v == nil then
+        local t = q.objectivesText
+        t = type(t) == "table" and table.concat(t, " ") or (t or "")
+        t = string.lower(t)
+        v = (t:find("duell") or t:find("duel") or t:find("ehrenhafte siege") or t:find("honorable kill")) and true or false
+        duelCache[q.id] = v
+    end
+    return v
+end
+
 local function QuestXP(q)
     -- Stufe 60: keine XP mehr - Quests nach Gold bewerten (Kupfer statt XP)
     if player.level >= 60 and Levelmate.Endgame and Levelmate.Endgame.QuestValue then
@@ -2344,6 +2359,9 @@ function P.Plan(modeKey, state)
         elseif c.live and c.live.status ~= Levelmate.Quests.STATUS_READY and ExclusiveDone(c.q.id) then
             -- Gegenstueck schon erledigt (z. B. Magram-Allianz abgegeben -> Gelkis-Allianz)
             skipReason = "schließt sich mit Quest " .. ExclusiveDone(c.q.id) .. " aus"
+        elseif not c.live and P.IsDuelQuest(c.q) then
+            -- PvP-/Duell-Wochenquests (z. B. "Feld der Ehre"): keine Route-Quest
+            skipReason = "PvP-Quest (Duelle)"
         elseif c.isDungeon and not mode.dungeons and not P.IsFocusDungeonQuest(c) then
             skipReason = "Dungeonquest (" .. (c.a.dungeonName or "Dungeon") .. ")"
         elseif c.dungeonTag and not mode.dungeons and not P.IsFocusDungeonQuest(c) then
