@@ -25,10 +25,8 @@ local LIST = {
                 { ids = { 14752 }, also = { 27681 }, party = true } },      -- Göttlicher Willen
     MAGE    = { { ids = { 1459 }, also = { 23028 }, party = true },          -- Arkane Intelligenz
                 { ids = { 168, 7302, 6117 } } },                            -- Frost-/Eis-/Magische Rüstung
-    DRUID   = { { ids = { 1126 }, also = { 21849 }, party = true },          -- Mal der Wildnis
-                { ids = { 467 } } },                                        -- Dornen
+    DRUID   = { { ids = { 1126 }, also = { 21849 }, party = true } },        -- Mal der Wildnis
     WARLOCK = { { ids = { 687, 706 } } },                                   -- Dämonenhaut/-rüstung
-    SHAMAN  = { { ids = { 324 } } },                                        -- Blitzschlagschild
     PALADIN = { { ids = { 19740, 19742, 20217, 19977, 20911, 1038 },        -- irgendein Segen
                   also = { 25782, 25894, 25898, 25890, 25899, 25895 } } },
     HUNTER  = { { ids = { 13165, 13163, 5118, 13159, 20043, 13161 }, noTimer = true } },  -- ein Aspekt
