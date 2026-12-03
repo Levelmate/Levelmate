@@ -145,7 +145,7 @@ jobs:
               '{changelog: $cl, changelogType: "text", displayName: $dn, gameVersions: [$gv], releaseType: $rt}
                + (if ($rel | length) > 0 then {relations: {projects: $rel}} else {} end)')
             RES=$(curl -s -w '\n%{http_code}' -H "X-Api-Token: $CF_API_TOKEN" \
-                  -F "metadata=$META" -F "file=@$ADDON-$V.zip" \
+                  --form-string "metadata=$META" -F "file=@$ADDON-$V.zip" \
                   "https://wow.curseforge.com/api/projects/$CF_PROJECT_ID/upload-file")
             CODE=$(echo "$RES" | tail -1); BODY=$(echo "$RES" | head -n -1)
             echo "CurseForge: HTTP $CODE $BODY"
