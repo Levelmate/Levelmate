@@ -333,6 +333,9 @@ Toggle("Meldung beim Stufenaufstieg", "kurzes Fenster: neue Zauber, passende Geb
 Toggle("Rückblick beim Einloggen", "Stufen, Quests und XP pro Stunde der letzten Sitzung",
     function() return Levelmate_DB.sessionSummary ~= false end,
     function(v) Levelmate_DB.sessionSummary = v and true or false end)
+Toggle("Sitzungs-Bilanz beim Ausloggen", "Fenster mit Spielzeit, Stufen, XP, Quests, Gold und Toden (auch mit /lm sitzung)",
+    function() return Levelmate_DB.sessionWindow ~= false end,
+    function(v) Levelmate_DB.sessionWindow = v and true or false end)
 EndCard()
 Card("Sprache")
 local langButtons = {}

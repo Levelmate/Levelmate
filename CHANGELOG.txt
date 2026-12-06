@@ -1,3 +1,17 @@
+Levelmate 1.2.1
+===============
+
+Neu: Sitzungs-Bilanz
+- Beim Ausloggen erscheint ein kleines Fenster mit deiner Sitzung: Spielzeit, Stufe von → bis,
+  geschaffte Stufen, gesammelte XP (mit XP pro Stunde), abgegebene Quests, besiegte Gegner,
+  verdientes Gold und Tode. Nur wenn du mindestens 10 Minuten gespielt hast.
+- Jederzeit mit /lm sitzung (oder /lm bilanz), die vorige Sitzung mit /lm sitzung letzte.
+- Abschaltbar: Optionen → Meldungen → "Sitzungs-Bilanz beim Ausloggen".
+
+Neu von Levelmate
+- Einmaliger Hinweis im Chat auf Levelmate Bars, die neuen Spieler-, Ziel- und Gegnerleisten.
+  Erscheint nur ein einziges Mal und nicht, wenn Levelmate Bars schon installiert ist.
+
 Levelmate 1.2.0
 ===============
 

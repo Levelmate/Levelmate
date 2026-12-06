@@ -194,11 +194,14 @@ local function StartSession()
     local cdb = CharDB()
     local cur = cdb.curSession
     -- /reload oder kurz neu eingeloggt (unter 10 Min.): die Sitzung laeuft weiter
+    local money = (GetMoney and GetMoney()) or 0
     if cur and cur.stop and (time() - cur.stop) < 600 then
-        session = { start = cur.start, level = cur.level, xp = cur.xp or 0, quests = cur.quests or 0, lastXP = xp, lastMax = max }
+        session = { start = cur.start, level = cur.level, xp = cur.xp or 0, quests = cur.quests or 0, lastXP = xp, lastMax = max,
+                    frac = cur.frac, money0 = cur.money0 or money, deaths = cur.deaths or 0, kills = cur.kills or 0 }
     else
         if cur and cur.stop and (cur.stop - (cur.start or cur.stop)) >= 300 then cdb.lastSession = cur end
-        session = { start = time(), level = UnitLevel("player") or 1, xp = 0, quests = 0, lastXP = xp, lastMax = max }
+        session = { start = time(), level = UnitLevel("player") or 1, xp = 0, quests = 0, lastXP = xp, lastMax = max,
+                    frac = (max > 0) and (xp / max) or 0, money0 = money, deaths = 0, kills = 0 }
     end
     cdb.curSession = nil
 end
@@ -225,8 +228,11 @@ end
 local function SaveSession()
     if not session then return end
     TrackXP()
+    local xp, max = XPNow()
     CharDB().curSession = { start = session.start, stop = time(), level = session.level, endLevel = UnitLevel("player"),
-                            xp = session.xp, quests = session.quests }
+                            xp = session.xp, quests = session.quests, frac = session.frac,
+                            endFrac = (max > 0) and (xp / max) or 0, money0 = session.money0,
+                            money1 = (GetMoney and GetMoney()) or session.money0, deaths = session.deaths, kills = session.kills }
 end
 
 local function ShowLastSession()
@@ -241,10 +247,92 @@ local function ShowLastSession()
     if q and q.name then Print(L("Jetzt weiter mit: ") .. q.name) end
 end
 
-function Levelmate.SessionCommand()
-    if session then Print(L("Diese Sitzung: ") .. SessionText(session, time())) end
-    local s = CharDB().lastSession
-    if s then Print(L("Letzte Sitzung: ") .. SessionText(s)) end
+---------------------------------------------------------------------------
+-- 3b) Sitzungs-Bilanz (Fenster): beim Ausloggen und mit /lm sitzung
+---------------------------------------------------------------------------
+local bilanz
+local function Coins(c)
+    if Levelmate.Coins then return Levelmate.Coins(c) end
+    return (GetCoinTextureString and GetCoinTextureString(c)) or (tostring(c) .. "c")
+end
+
+local function BuildBilanz()
+    if bilanz then return bilanz end
+    local f = StyledFrame("LevelmateSessionFrame", 330, 262)
+    f:SetPoint("CENTER", 0, 120)
+    f.title:SetText(L("Sitzungs-Bilanz"))
+    f.head = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+    f.head:SetPoint("TOP", 0, -34)
+    f.rows = {}
+    for i = 1, 7 do
+        local a = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        a:SetPoint("TOPLEFT", 18, -66 - (i - 1) * 21)
+        local b = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        b:SetPoint("TOPRIGHT", -18, -66 - (i - 1) * 21)
+        b:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+        f.rows[i] = { a = a, b = b }
+    end
+    f.foot = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.foot:SetPoint("BOTTOM", 0, 12)
+    f.foot:SetText(L("/lm sitzung zeigt die Bilanz jederzeit"))
+    f:Hide()
+    bilanz = f
+    return f
+end
+
+-- Daten der laufenden Sitzung (live) oder einer gespeicherten
+local function Numbers(s, live)
+    TrackXP()
+    local now = time()
+    local lvl0 = (s.level or 1) + (s.frac or 0)
+    local lvl1
+    if live then
+        local xp, max = XPNow()
+        lvl1 = (UnitLevel("player") or 1) + ((max > 0) and (xp / max) or 0)
+    else
+        lvl1 = (s.endLevel or s.level or 1) + (s.endFrac or 0)
+    end
+    local money1 = live and ((GetMoney and GetMoney()) or 0) or (s.money1 or s.money0 or 0)
+    return {
+        dur = (live and now or (s.stop or now)) - (s.start or now),
+        from = s.level or 1, to = math.floor(lvl1), gain = math.max(0, lvl1 - lvl0),
+        xp = s.xp or 0, quests = s.quests or 0, kills = s.kills or 0, deaths = s.deaths or 0,
+        money = money1 - (s.money0 or money1),
+    }
+end
+
+function Levelmate.ShowSessionSummary(which)
+    local live = which ~= "last"
+    local s = live and session or CharDB().lastSession
+    if not s then Print(L("Noch keine Sitzung gespeichert.")); return end
+    local n = Numbers(s, live)
+    local f = BuildBilanz()
+    f.title:SetText(live and L("Sitzungs-Bilanz") or L("Letzte Sitzung"))
+    if n.to > n.from then
+        f.head:SetText(string.format(L("Stufe %d  →  %d"), n.from, n.to))
+    else
+        f.head:SetText(string.format(L("Stufe %d"), n.to))
+    end
+    local perHour = (n.dur >= 300) and math.floor(n.xp / (n.dur / 3600) + 0.5) or nil
+    local rows = {
+        { L("Spielzeit"), FormatDuration(n.dur) },
+        { L("Stufen geschafft"), (string.format("+%.1f", n.gain):gsub("%.", (Levelmate.Language and Levelmate.Language() == "de") and "," or ".")) },
+        { L("Erfahrung"), perHour and string.format(L("%d XP  (%d / Std.)"), n.xp, perHour) or string.format("%d XP", n.xp) },
+        { L("Quests abgegeben"), tostring(n.quests) },
+        { L("Gegner besiegt"), tostring(n.kills) },
+        { L("Gold"), (n.money >= 0 and "+" or "-") .. Coins(math.abs(n.money)) },
+        { L("Tode"), n.deaths == 0 and L("keiner") or tostring(n.deaths) },
+    }
+    for i, r in ipairs(f.rows) do
+        r.a:SetText(rows[i] and rows[i][1] or ""); r.b:SetText(rows[i] and rows[i][2] or "")
+    end
+    f:Show()
+end
+
+function Levelmate.SessionCommand(arg)
+    if arg == "last" then return Levelmate.ShowSessionSummary("last") end
+    if session then return Levelmate.ShowSessionSummary() end
+    Levelmate.ShowSessionSummary("last")
 end
 
 ---------------------------------------------------------------------------
@@ -565,7 +653,8 @@ local function HookSlash()
     if not orig then return end
     SlashCmdList.LEVELMATE = function(msg)
         local m = ((msg or ""):match("^%s*(.-)%s*$") or ""):lower()
-        if m == "sitzung" or m == "session" then return Levelmate.SessionCommand() end
+        if m == "sitzung" or m == "session" or m == "bilanz" or m == "stats" then return Levelmate.SessionCommand() end
+        if m == "sitzung letzte" or m == "session last" then return Levelmate.SessionCommand("last") end
         if m == "tipps" or m == "tips" then return Levelmate.ShowTips(true) end
         if m == "journal" then return Levelmate.JournalTest() end
         if (m == "taschen" or m == "bags" or m == "bag") and Levelmate.Bags then return Levelmate.Bags.Command() end
@@ -578,8 +667,22 @@ end
 -- Ereignisse
 ---------------------------------------------------------------------------
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE", "QUEST_TURNED_IN", "PLAYER_LOGOUT" }) do
-    ev:RegisterEvent(e)
+for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE", "QUEST_TURNED_IN", "PLAYER_LOGOUT",
+                    "PLAYER_CAMPING", "PLAYER_QUITING", "PLAYER_DEAD" }) do
+    pcall(ev.RegisterEvent, ev, e)
+end
+-- Gegner, die XP geben, zaehlen als "besiegt" (CHAT_MSG_COMBAT_XP_GAIN nennt den Gegner)
+pcall(ev.RegisterEvent, ev, "CHAT_MSG_COMBAT_XP_GAIN")
+
+-- Einmaliger Hinweis auf Levelmate Bars (pro Account genau einmal, nur wenn es noch fehlt)
+local function BarsHint()
+    local d = DB()
+    if d.barsHintShown then return end
+    d.barsHintShown = true
+    local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("LevelmateBars"))
+        or (IsAddOnLoaded and IsAddOnLoaded("LevelmateBars"))
+    if loaded then return end
+    Print(L("Neu von Levelmate: |cfff2c14eLevelmate Bars|r – Spieler-, Ziel- und Gegnerleisten im eigenen Look. Kostenlos auf CurseForge."))
 end
 ev:SetScript("OnEvent", function(_, event, arg1)
     pcall(function()
@@ -598,6 +701,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
             HookSlash()
             if C_Timer and C_Timer.After then
                 C_Timer.After(6, function() pcall(ShowLastSession) end)
+                C_Timer.After(12, function() pcall(BarsHint) end)
                 C_Timer.After(4, function()
                     if not (Levelmate.InCombat and Levelmate.InCombat()) then pcall(Levelmate.ShowTips, false) end
                 end)
@@ -607,6 +711,18 @@ ev:SetScript("OnEvent", function(_, event, arg1)
             TrackXP()
         elseif event == "QUEST_TURNED_IN" then
             if session then session.quests = session.quests + 1 end
+        elseif event == "CHAT_MSG_COMBAT_XP_GAIN" then
+            -- Gegner-XP ("... stirbt, du bekommst ...") – Quest-XP hat keinen Gegnernamen
+            if session and type(arg1) == "string" and (arg1:find("stirbt") or arg1:find(" dies")) then
+                session.kills = (session.kills or 0) + 1
+            end
+        elseif event == "PLAYER_DEAD" then
+            if session then session.deaths = (session.deaths or 0) + 1 end
+        elseif event == "PLAYER_CAMPING" or event == "PLAYER_QUITING" then
+            -- Ausloggen laeuft (20 s Countdown): Bilanz zeigen, wenn die Sitzung der Rede wert ist
+            if DB().sessionWindow ~= false and session and (time() - (session.start or time())) >= 600 then
+                Levelmate.ShowSessionSummary()
+            end
         elseif event == "PLAYER_LEVEL_UP" then
             TrackXP()
             local lvl = tonumber(arg1) or UnitLevel("player")
